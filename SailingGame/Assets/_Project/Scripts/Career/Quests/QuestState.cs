@@ -28,8 +28,10 @@ namespace SailingGame.Career.Quests
         /// <summary>At the end: the outcomes' ids.</summary>
         public List<string> outcomes = new List<string>();
         /// <summary>What the quest has asked of the game, in order, with the roles named by the world ("trust port:14 2").
-        /// Money, trust and charts are not in the game yet: whoever brings them reads it here.</summary>
+        /// Trust and charts are not in the game yet: whoever brings them reads it here.</summary>
         public List<string> effects = new List<string>();
+        /// <summary>So many of them are done: the money is paid.</summary>
+        public int done;
 
         [NonSerialized] internal Quest quest;
 

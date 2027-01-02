@@ -20,7 +20,7 @@ namespace SailingGame.UI
     /// The elements are made anew when the page or the screen's size changes; in between only colours and the typed text.
     /// The mouse is read from Mouse.current and the pad through <see cref="PadNav"/>, as everywhere in the game's HUD.
     /// </summary>
-    public sealed class CareerScreen : MonoBehaviour
+    public sealed partial class CareerScreen : MonoBehaviour
     {
         enum Page { Slots, New, Making, Map }
 
@@ -177,7 +177,7 @@ namespace SailingGame.UI
             open = false;
             WeatherOverlay.Close();
             slots = null;
-            menuOpen = false;
+            menuOpen = portOpen = false;
             resuming = -1f;
             Listen(null);
             root.Show(false);
@@ -258,7 +258,7 @@ namespace SailingGame.UI
 
         void CloseMap()
         {
-            menuOpen = false;
+            menuOpen = portOpen = false;
             map?.Dispose();
             map = null;
             if (IslandMap.Instance != null) IslandMap.Instance.DropPlace();
@@ -345,6 +345,7 @@ namespace SailingGame.UI
             if (SettingsWindow.IsOpen || settingsWere || !PadInput.Cancel()) return;
             if (WeatherOverlay.IsOpen) { WeatherOverlay.Close(); return; }
             if (page == Page.New) Go(Page.Slots);
+            else if (page == Page.Map && map.Ready && portOpen) ClosePort();
             else if (page == Page.Map && map.Ready) MapMenu(!menuOpen);
             else if (page == Page.Map) ToMenu();
             else if (asked != 0) Ask(0);
@@ -392,11 +393,13 @@ namespace SailingGame.UI
             {
                 bool over = false;
                 foreach (var b in buttons) over |= b.Shown && b.r.Contains(at);
-                map.Tick(at, byMouse && !over, !menuOpen);
+                map.Tick(at, byMouse && !over, Clear);
+                if ((map.TakeArrived() || map.WantsPort) && Clear) OpenPort();
                 if (map.WantsIsland) { ToIsland(); if (!open || resuming >= 0f) return; }
                 menuShade.Show(menuOpen);
+                ShowPort();
             }
-            bool padMap = settingsWere || (onMap && !menuOpen);
+            bool padMap = settingsWere || (onMap && Clear);
             PadNav.Layer(padMap ? PadNav.NoLayer : PadNav.CareerLayer + (int)page);   // on the map the pad's buttons are the map's own
             Btn fired = null;
             int focused = -1;
@@ -666,21 +669,26 @@ namespace SailingGame.UI
             }
             map.Build(root, u);
             float y = Screen.height / u - 78f, mid = Screen.width / u * 0.5f;
-            Button(28f, y, 170f, "Меню  (Esc)", UiTheme.Text, () => MapMenu(true)).shown = () => !menuOpen;
+            Button(28f, y, 170f, "Меню  (Esc)", UiTheme.Text, () => MapMenu(true)).shown = () => Clear;
             var go = Button(mid - 215f, y, 190f, "Пауза", UiTheme.Text, map.PauseOrGo);
-            go.shown = () => !menuOpen;
+            go.shown = () => Clear;
             go.text = () => map.Paused ? "Плисти" : "Пауза";
             for (int i = 0; i < CareerMap.Speeds.Length; i++)
             {
                 int which = i;
                 var b = Button(mid - 10f + i * 78f, y, 70f, "×" + CareerMap.Speeds[i], UiTheme.Text, () => map.SetSpeed(which));
                 b.lit = () => map.Speed == which;
-                b.shown = () => !menuOpen;
+                b.shown = () => Clear;
             }
             var near = Button(mid - 240f, y - 70f, 480f, "", UiTheme.Text, ToIsland);
-            near.shown = () => !menuOpen;
+            near.shown = () => Clear;
             near.text = () => $"{(map.Near < 0 ? "Вийти в плавання" : "Підійти: " + map.NearName)}  ({(PadInput.UsingPad ? "R2" : "N")})";
-            Button(mid + 318f, y, 210f, "До корабля  (F)", UiTheme.Text, map.Follow).shown = () => !menuOpen && !map.Following;
+            Button(mid + 318f, y, 210f, "До корабля  (F)", UiTheme.Text, map.Follow).shown = () => Clear && !map.Following;
+
+            var berth = Button(mid - 240f, y - 132f, 480f, "", UiTheme.Text, OpenPort);
+            berth.shown = () => Clear && map.PortHere >= 0;
+            berth.text = () => $"Порт {(map.PortHere < 0 ? "" : CareerSaves.Current.world.ports[map.PortHere].name)}  ({(PadInput.UsingPad ? "▲" : "P")})";
+            BuildPort();
 
             menuShade = Ui.Box(root, UiTheme.ModalShade);
             menuShade.Place(0f, 0f, Screen.width, Screen.height);

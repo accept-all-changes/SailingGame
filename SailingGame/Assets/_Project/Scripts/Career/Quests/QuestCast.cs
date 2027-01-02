@@ -89,6 +89,9 @@ namespace SailingGame.Career.Quests
                                 && (!bySea || sea.Km(p, o) >= from && sea.Km(p, o) <= to);
                             break;
                         case "size": good = world.ports[p.index].role >= int.Parse(a[1], CultureInfo.InvariantCulture); break;
+                        case "yard": good = CareerMarket.Yard(world.ports[p.index]); break;
+                        case "sells": good = CareerMarket.Of(world, p.index, a[1]) == PortTrade.Sells; break;
+                        case "needs": good = CareerMarket.Of(world, p.index, a[1]) == PortTrade.Needs; break;
                         case "beyond":
                             var start = parts.Find(q => q.role == a[2]);
                             good = o != null && start != null && (!bySea || sea.Through(start, p, o));

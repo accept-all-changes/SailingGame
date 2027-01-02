@@ -35,6 +35,11 @@ namespace SailingGame.Career
         public int sails;
         public float speed;
 
+        /// <summary>The captain's, pesos (the user, 2027-01-02: 1500 at first).</summary>
+        public int money = 1500;
+        /// <summary>What the ports are short of or full of by the player's trade (<see cref="CareerMarket"/>).</summary>
+        public List<MarketCount> market = new List<MarketCount>();
+
         /// <summary>Under way and over, in the order they began (M22.20).</summary>
         public List<Quests.QuestState> quests = new List<Quests.QuestState>();
 

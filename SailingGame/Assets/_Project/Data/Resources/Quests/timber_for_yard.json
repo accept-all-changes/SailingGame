@@ -2,8 +2,8 @@
   "id": "timber_for_yard",
   "title": "Деревина для верфі",
   "roles": [
-    { "id": "yard",    "kind": "port", "where": ["size 3"] },
-    { "id": "source",  "kind": "port", "where": ["km yard 20..60"] },
+    { "id": "yard",    "kind": "port", "where": ["yard", "needs timber"] },
+    { "id": "source",  "kind": "port", "where": ["sells timber", "km yard 20..60"] },
     { "id": "halfway", "kind": "port", "where": ["km yard 5..40", "km source 5..40"] },
     { "id": "runner",  "kind": "ship", "where": ["hired", "fast"] }
   ],

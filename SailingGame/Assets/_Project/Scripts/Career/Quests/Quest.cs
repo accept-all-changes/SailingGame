@@ -68,6 +68,7 @@ namespace SailingGame.Career.Quests
                 {
                     var p = Phrase("roles, " + r.id, w, QuestWord.Where);
                     if (p != null && !QuestWord.In(p.word.kinds, r.kind)) Bad("roles, " + r.id, $"\"{w}\" is not said of a {r.kind}");
+                    if (p != null && (p.name == "sells" || p.name == "needs") && !CareerGoods.Names.ContainsKey(p.args[0])) Bad("roles, " + r.id, $"\"{p.args[0]}\" is no good to carry");
                 }
                 roles[r.id] = r;
             }

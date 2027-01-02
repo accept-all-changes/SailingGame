@@ -135,7 +135,7 @@ namespace SailingGame.Career.Quests
             return sum;
         }
 
-        /// <summary>The holds as the quest's tally has it.</summary>
+        /// <summary>The holds as the quest's tally has it, and its money into the purse.</summary>
         static void Stow(CareerState career, QuestState s)
         {
             foreach (var k in s.def.stakes)
@@ -146,6 +146,9 @@ namespace SailingGame.Career.Quests
                 if (more > 0 && !CareerHold.Load(career.ActiveShip, k.good, more, s.number)) Debug.LogError($"[Quest] {s.def.id}: no room for {more} t of {k.good}");
                 foreach (var ship in career.ships) if (more < 0) more += CareerHold.Unload(ship, k.good, -more, s.number);
             }
+            for (; s.done < s.effects.Count; s.done++)
+                if (s.effects[s.done].StartsWith("pay ", StringComparison.Ordinal))
+                    career.money += int.Parse(s.effects[s.done].Substring(4), System.Globalization.CultureInfo.InvariantCulture);
         }
 
         /// <summary>Who reckons ways for the ship sailed now, with what she carries; another ship or cargo — another pilot.

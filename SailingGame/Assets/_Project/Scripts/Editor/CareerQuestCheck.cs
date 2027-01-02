@@ -51,6 +51,7 @@ namespace SailingGame.EditorTools
                     long made = t.ElapsedMilliseconds;
                     t.Restart();
                     string said = Dry(world, seed);
+                    Markets(world, seed);
                     Debug.Log($"[QuestCheck] world {seed} in {made} ms, quests in {t.ElapsedMilliseconds} ms: {said}");
                     if (seed == 1) Played(world);
                 }
@@ -93,13 +94,14 @@ namespace SailingGame.EditorTools
                 ("a hole in the outcomes", "timber_for_yard", "timber.delivered 1..14", "timber.delivered 1..3", "outcomes", "0 outcomes"),
                 ("outcomes one over another", "timber_for_yard", "timber.delivered 15..39", "timber.delivered 15..40", "outcomes", "2 outcomes"),
                 ("a cargo of nothing known", "timber_for_yard", "\"good\": \"timber\"", "\"good\": \"tinber\"", "stakes", "no good to carry"),
+                ("a port that sells nothing known", "timber_for_yard", "sells timber", "sells tinber", "roles, source", "no good to carry"),
                 ("a cargo that comes by itself", "timber_for_yard", "\"move timber 15 aboard runner\", \"send", "\"move timber 1 runner aboard\", \"send", "transfer", "by a choice only"),
                 ("more than there is", "timber_for_yard", "move timber 40 source", "move timber 50 source", "loading", "more than there is"),
                 ("a wait without an end", "disputed_convoy", "\"when\": \"days 5\"", "\"when\": \"threat.near\"", "wait", "for ever"),
                 ("a step that repeats", "timber_for_yard", "\"when\": \"ship.at runner yard\", \"if\": [\"timber.runner > 0\"]", "\"when\": \"ship.at runner yard\"", "always", "repeats"),
                 ("a situation nobody comes to", "disputed_convoy", "\"to\": \"hold\"", "\"to\": \"sail\"", "hold", "never comes"),
                 ("no way to the end", "old_drawing", "{ \"when\": \"player.at giver\", \"to\": \"end\" }", "{ \"when\": \"player.at giver\", \"to\": \"home\" }", "home", "no way to the end"),
-                ("a role before the one it is measured from", "timber_for_yard", "\"where\": [\"size 3\"]", "\"where\": [\"km source 1..9\"]", "roles, yard", "source"),
+                ("a role before the one it is measured from", "timber_for_yard", "\"where\": [\"yard\", \"needs timber\"]", "\"where\": [\"km source 1..9\"]", "roles, yard", "source"),
             };
             foreach (var (what, quest, from, to, at, says) in all)
             {
@@ -171,6 +173,31 @@ namespace SailingGame.EditorTools
             return string.Join("; ", said);
         }
 
+        /// <summary>Every good is sold somewhere and needed somewhere, and the first port has something to begin with.</summary>
+        static void Markets(WorldData world, int seed)
+        {
+            var goods = CareerGoods.Names.Keys.ToList();
+            var ports = Enumerable.Range(0, world.ports.Count).ToList();
+            foreach (string g in goods)
+                if (!ports.Exists(p => CareerMarket.Of(world, p, g) == PortTrade.Sells) || !ports.Exists(p => CareerMarket.Of(world, p, g) == PortTrade.Needs))
+                    Is(false, $"world {seed}: {g} has no seller or no buyer");
+            int first = world.startPort;
+            if (first < 0) { Is(false, $"world {seed}: no first port"); return; }
+            var c = CareerState.New("Market", world);
+            var ways = (from p in ports
+                        where p != first && world.ports[p].role >= 2
+                        let dx = world.ports[p].site.anchorX - world.ports[first].site.anchorX
+                        let dz = world.ports[p].site.anchorZ - world.ports[first].site.anchorZ
+                        let km = Mathf.Sqrt(dx * dx + dz * dz) / 1000f
+                        from g in goods
+                        where CareerMarket.Of(world, first, g) == PortTrade.Sells && CareerMarket.Of(world, p, g) == PortTrade.Needs
+                        let tons = Math.Min(CareerMarket.CanBuy(c, first, g), CareerMarket.Room(c, p, g))
+                        select (p, g, km, tons, gain: tons * (CareerMarket.Pays(PortTrade.Needs, g) - CareerMarket.Asks(g)))).ToList();
+            var near = ways.Where(w => w.km < 120f).OrderByDescending(w => w.gain).ToList();
+            string best = near.Count == 0 ? "" : $"{near[0].tons} t of {near[0].g} to {world.ports[near[0].p].name}, {near[0].km:0} km, earns {near[0].gain}";
+            Is(near.Count > 0 && near[0].gain >= 200, $"world {seed}: {near.Count} first trades within 120 km, the best: {best}");
+        }
+
         // ------------------------------------------------------------------ the real words, and a save
 
         static void Played(WorldData world)
@@ -217,7 +244,44 @@ namespace SailingGame.EditorTools
             int at = text.IndexOf(",\"quests\":", StringComparison.Ordinal), end = text.IndexOf(",\"savedAt\":", StringComparison.Ordinal);
             File.WriteAllText(path, text.Remove(at, end - at));
             Is(CareerSaves.Continue(1) && CareerSaves.Current.quests != null && CareerSaves.Current.quests.Count == 0, "a save from before the quests");
+            Traded();
             Laden();
+        }
+
+        /// <summary>Bought, sold, run out of, made good with time, and kept in a save.</summary>
+        static void Traded()
+        {
+            var c = CareerSaves.Current;
+            c.ActiveShip.hold.Clear();
+            c.market.Clear();
+            c.money = 1500;
+            var w = c.world;
+            int Port(PortTrade t, string g) => Enumerable.Range(0, w.ports.Count).First(p => w.ports[p].role == 3 && CareerMarket.Of(w, p, g) == t);
+            string good = CareerGoods.Names.Keys.First(g => g != "silver" && Enumerable.Range(0, w.ports.Count).Any(p => w.ports[p].role == 3 && CareerMarket.Of(w, p, g) == PortTrade.Sells)
+                && Enumerable.Range(0, w.ports.Count).Any(p => w.ports[p].role == 3 && CareerMarket.Of(w, p, g) == PortTrade.Needs));
+            int from = Port(PortTrade.Sells, good), to = Port(PortTrade.Needs, good), asks = CareerMarket.Asks(good), stock = CareerMarket.Stock(c, from, good);
+            foreach (string g in CareerGoods.Names.Keys)
+                if (!(CareerMarket.Pays(PortTrade.Takes, g) < CareerMarket.Asks(g) && CareerMarket.Asks(g) < CareerMarket.Pays(PortTrade.Needs, g))) Is(false, $"{g}: a port can be milked");
+            int bought = CareerMarket.Buy(c, from, good, int.MaxValue);
+            Is(bought > 0 && bought == Math.Min(Math.Min(stock, 1500 / asks), CareerHold.Capacity(c.ActiveShip.shipClass)) && c.money == 1500 - bought * asks
+                && CareerHold.Count(c.ActiveShip, good) == bought && CareerMarket.Stock(c, from, good) == stock - bought, $"{bought} t of {good} bought for {bought * asks}");
+            Is(CareerMarket.Buy(c, to, good, 1) == 0, "a port that needs it sells none");
+            int back = CareerMarket.Sell(c, from, good, 1);
+            Is(back == 1 && c.money < 1500 - (bought - 1) * asks && CareerMarket.Stock(c, from, good) == stock - bought + 1, "sold back at a loss");
+            CareerMarket.Buy(c, from, good, 1);
+            CareerHold.Load(c.ActiveShip, good, 5, 77);
+            int had = c.money, held = CareerHold.Count(c.ActiveShip, good), sold = CareerMarket.Sell(c, to, good, int.MaxValue);
+            Is(sold > 0 && c.money == had + sold * CareerMarket.Pays(PortTrade.Needs, good) && c.money > 1500 && CareerHold.Count(c.ActiveShip, good, 77) == 5, $"{sold} t sold, {c.money} pesos now; a quest's cargo is not sold");
+            int room = CareerMarket.Room(c, to, good);
+            string market = JsonUtility.ToJson(c.market.Count > 0 ? c.market[0] : null);
+            Is(CareerSaves.Close() && CareerSaves.Continue(1), "trade is saved and read");
+            c = CareerSaves.Current;
+            Is(c.market.Count == 2 && JsonUtility.ToJson(c.market[0]) == market && CareerMarket.Room(c, to, good) == room, "the ports remember it");
+            c.time += 5;
+            int half = CareerMarket.Stock(c, from, good);
+            c.time += 5;
+            Is(half > stock - bought && half <= stock && CareerMarket.Stock(c, from, good) == stock, $"made good: {stock - bought}, {half}, {stock} t");
+            Is(new CareerState().money == 1500 && JsonUtility.FromJson<CareerState>("{}").money == 1500, "a save from before the money has the first purse");
         }
 
         /// <summary>The hold: room, owners, two quests with the same good, a save, and what the weight does.</summary>
@@ -274,7 +338,11 @@ namespace SailingGame.EditorTools
             career.ships.Add(second);
             Is(CareerHold.Shift(ship, second, "timber", 30, one.number) == 30 && CareerHold.Shift(ship, second, "sugar", 999) == 95 && CareerHold.Free(second) == 0, "shifted as much as has room");
             To(career, one.Part("yard"), 1.0);
+            int purse = career.money;
             Is(one.at == "yard" && one.Count("timber", "delivered") == 40 && CareerHold.Count(ship, "timber", one.number) + CareerHold.Count(second, "timber", one.number) == 0, "delivered from both ships");
+            Is(CareerQuests.Choose(career, one, QuestRunner.Options(one)[0]) && one.over && career.money == purse + 120, "and paid for, once");
+            CareerQuests.Look(career);
+            Is(career.money == purse + 120, "only once");
             Is(CareerHold.Used(ship) == 195 && CareerHold.Used(second) == 95, "the player's own is where it was");
             UnityEditor.SceneManagement.EditorSceneManager.CloseScene(scene, true);
         }

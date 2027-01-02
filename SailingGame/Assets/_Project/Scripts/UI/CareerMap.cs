@@ -544,7 +544,7 @@ namespace SailingGame.UI
             foreach (var s in stops) stopsAt.Add(s.at);
             course.Tick(sea, depth, stopsAt, stops.Count > 0 && stops[0].port != null, Speeds[speed]);
             Port over = null;
-            WantsIsland = false;
+            WantsIsland = WantsPort = false;
             if (active) { Sail(dt); over = Look(at, free, dt); } else held = dragging = false;
             overPort = over;
             Draw(dt, active && free && !dragging && !PadInput.UsingPad ? at : (Vector2?)null);
@@ -590,6 +590,7 @@ namespace SailingGame.UI
                 if (kb.digit3Key.wasPressedThisFrame) speed = 2;
                 if (kb.digit4Key.wasPressedThisFrame) speed = 3;
                 if (kb.fKey.wasPressedThisFrame) following = true;
+                WantsPort = kb.pKey.wasPressedThisFrame;
                 WantsIsland = ((kb.nKey.wasPressedThisFrame && Time.frameCount != returned) ||   // not the N that opened the map
                     kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame);
             }
@@ -614,6 +615,7 @@ namespace SailingGame.UI
                 if (PadInput.Take(pad.buttonWest)) PauseOrGo();
                 if (PadInput.Take(pad.buttonNorth)) following = true;
                 if (PadInput.Take(pad.rightTrigger)) WantsIsland = true;
+                if (PadInput.Take(pad.dpad.up)) WantsPort = true;
                 if (PadInput.Take(pad.leftShoulder)) speed = Mathf.Max(0, speed - 1);
                 if (PadInput.Take(pad.rightShoulder)) speed = Mathf.Min(Speeds.Length - 1, speed + 1);
             }
@@ -930,6 +932,7 @@ namespace SailingGame.UI
             }
             if (course.Waiting && !waited) Save();
             if (!come) return;
+            arrived = stops[stops.Count - 1].port != null;
             course.Clear();
             stops.Clear();
             Save();
@@ -945,6 +948,21 @@ namespace SailingGame.UI
         public void Follow() => following = true;
 
         public void Save() => NotSaved = !CareerSaves.Save();
+
+        /// <summary>The port she lies in, its index in the world; −1: none.</summary>
+        public int PortHere => Here() is { } p ? world.ports.IndexOf(p) : -1;
+        public string OwnerOf(Port p) => Owner(p);
+        /// <summary>P: to the port she lies in.</summary>
+        public bool WantsPort { get; private set; }
+        bool arrived;
+
+        /// <summary>She has just come to the port she was bound for; told once.</summary>
+        public bool TakeArrived()
+        {
+            bool was = arrived;
+            arrived = false;
+            return was;
+        }
 
         Port Here()
         {

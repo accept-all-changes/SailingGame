@@ -63,6 +63,9 @@ namespace SailingGame.Career.Quests
         {
             ["km"] = new QuestWord("RQ", kinds: "port island strait"),
             ["size"] = new QuestWord("N", kinds: "port"),                    // Port.role, at least
+            ["yard"] = new QuestWord("", kinds: "port"),                     // CareerMarket
+            ["sells"] = new QuestWord("L", kinds: "port"),                   // a good
+            ["needs"] = new QuestWord("L", kinds: "port"),
             ["beyond"] = new QuestWord("TR", kinds: "port"),                 // the strait lies on the way there from that port
             ["faction"] = new QuestWord("R", kinds: "port ship ships"),
             ["no_port"] = new QuestWord("", kinds: "island"),
