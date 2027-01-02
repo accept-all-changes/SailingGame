@@ -25,6 +25,13 @@ namespace SailingGame.UI.Toolkit
         public static readonly Color Hud = new Color32(10, 14, 19, 198);
         public static readonly Color Tooltip = new Color32(15, 18, 23, 250);
         internal static readonly Color PanelSection = AdjustSurface(Window, 1f, 0.45f);
+        // a window to be read (UiBlocks, #416): what is under it only shows faintly
+        internal static readonly Color Reading = AdjustSurface(Window, 1f, 0.92f);
+        internal static readonly Color ReadingSide = new Color32(10, 14, 19, 120);
+        internal static readonly Color Block = new Color32(31, 38, 47, 255);
+        internal static readonly Color BlockHead = new Color32(42, 51, 63, 255);
+        internal static readonly Color BlockLit = new Color32(37, 48, 58, 255);
+        internal static readonly Color BlockEdge = new Color32(51, 60, 72, 255);
         internal static readonly Color ModalShade = new Color32(10, 14, 19, 153);
         public static readonly Color Border = new Color32(205, 213, 227, 70);
         public static readonly Color GlassTopEdge = new Color32(53, 61, 73, 165);

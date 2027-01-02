@@ -10,11 +10,11 @@ using UnityEngine.UIElements;
 
 namespace SailingGame.UI
 {
-    /// <summary>The port she lies in, over the paper map (MECHANICS.md M22.22): her berth and the market. Made once with the map,
-    /// the texts are set anew when something has changed.</summary>
+    /// <summary>The port she lies in, over the paper map (MECHANICS.md M22.22): her berth and the market, in blocks
+    /// (<see cref="UiBlocks"/>, #416). Made anew when something has changed.</summary>
     public sealed partial class CareerScreen
     {
-        const float PortWide = 1180f, PortHigh = 900f, GoodH = 56f;
+        const float PortWide = 1180f, PortHigh = 900f, GoodH = 39f, NameW = 250f, PriceW = 150f, StockW = 150f, HoldW = 190f;
         /// <summary>Bought and sold by a press, t.</summary>
         const int Lot = 10;
 
@@ -30,8 +30,11 @@ namespace SailingGame.UI
             CareerVoyage.ToMap("");
             if (IsOpen) instance.calling = port;
         }
-        VisualElement portBox, portShade;
-        readonly List<(Label label, Func<(string text, Color color)> say)> portTexts = new List<(Label, Func<(string, Color)>)>();
+
+        VisualElement portRoot;
+        readonly UiBlocks portBlocks = new UiBlocks();
+        /// <summary>The offers were still being looked for when the screen was made.</summary>
+        bool portWaits;
 
         /// <summary>Nothing lies over the map.</summary>
         bool Clear => !menuOpen && !portOpen && !QuestWindow.IsOpen;
@@ -51,117 +54,120 @@ namespace SailingGame.UI
         {
             if (!portOpen) return;
             portOpen = false;
+            ShowPort();
             map.Save();
             if (fromSea) ToIsland();
             fromSea = false;
         }
 
-        void RefreshPort()
-        {
-            if (!portOpen) return;
-            foreach (var (label, say) in portTexts)
-            {
-                var (text, color) = say();
-                label.Set(text, color);
-            }
-        }
-
         void BuildPort()
         {
-            portTexts.Clear();
-            portShade = Ui.Box(root, UiTheme.ModalShade);
-            portShade.Place(0f, 0f, Screen.width, Screen.height);
-            portBox = UiKit.Panel();
-            portBox.style.position = Position.Absolute;
-            root.Add(portBox);
-            float x = (Screen.width / u - PortWide) * 0.5f, y = (Screen.height / u - PortHigh) * 0.5f;
-            portBox.Place(Px(x, y, PortWide, PortHigh));
-            CareerState C() => CareerSaves.Current;
-            Port P() => C().world.ports[port];
-
-            Text(28f, 20f, 700f, 34, () => (P().name, UiTheme.Text), true);
-            Text(28f, 72f, 760f, 19, () => ($"{PortSize(P())}  ·  {map.OwnerOf(P())}{(CareerMarket.Yard(P()) ? "  ·  верф" : "")}{(CareerMarket.Store(P()) ? "  ·  склад" : "")}", UiTheme.Muted));
-            Text(780f, 24f, 372f, 30, () => ($"{C().money:N0} песо", UiTheme.Accent), true, TextAnchor.UpperRight);
-            Text(620f, 72f, 532f, 19, () =>
-            {
-                var ship = C().ActiveShip;
-                float depth = CareerHold.SafeDepth(ship);
-                return ($"Трюм {CareerHold.Used(ship)} / {CareerHold.Capacity(ship.shipClass)} т{(depth > 0f ? $"  ·  треба {depth:0.0} м води" : "")}  ·  хід {CareerHold.Way(ship) * 100f:0} %", UiTheme.Text);
-            }, false, TextAnchor.UpperRight);
-
-            const float hold = 190f, sells = 380f, buys = 790f, head = 120f;
-            Head(28f, "Товар"); Head(hold, "У трюмі"); Head(sells, "Порт продає, за тонну"); Head(buys, "Порт купує, за тонну");
-            float row = head + 34f;
-            foreach (var pair in CareerGoods.Names)
-            {
-                string good = pair.Key, name = pair.Value;
-                Text(28f, row + 12f, 160f, 21, () => (name, UiTheme.Text));
-                Text(hold, row + 13f, 185f, 19, () =>
-                {
-                    int own = CareerHold.Count(C().ActiveShip, good), all = 0;
-                    foreach (var l in C().ActiveShip.hold) if (l.good == good) all += l.tons;
-                    return (all == 0 ? "—" : all == own ? $"{own} т" : $"{own} т, справи {all - own} т", all == 0 ? UiTheme.Muted : UiTheme.Text);
-                });
-                Text(sells, row + 13f, 205f, 19, () => CareerMarket.Of(C().world, port, good) != PortTrade.Sells ? ("—", UiTheme.Muted)
-                    : ($"{CareerMarket.Asks(good)}  ·  є {CareerMarket.Stock(C(), port, good)} т", UiTheme.Text));
-                Text(buys, row + 13f, 215f, 19, () =>
-                {
-                    var trade = CareerMarket.Of(C().world, port, good);
-                    int room = CareerMarket.Room(C(), port, good);
-                    if (trade == PortTrade.Sells && room == 0) return ("—", UiTheme.Muted);
-                    return ($"{CareerMarket.Pays(trade, good)}  ·  {(trade == PortTrade.Needs ? "треба" : "візьме")} {room} т", trade == PortTrade.Needs ? UiTheme.Success : UiTheme.Text);
-                });
-                Trade(sells + 212f, $"+{Lot}", () => CareerMarket.CanBuy(C(), port, good) > 0, () => CareerMarket.Buy(C(), port, good, Lot));
-                Trade(sells + 290f, "Макс", () => CareerMarket.CanBuy(C(), port, good) > 0, () => CareerMarket.Buy(C(), port, good, int.MaxValue));
-                Trade(buys + 222f, $"−{Lot}", () => CareerMarket.CanSell(C(), port, good) > 0, () => CareerMarket.Sell(C(), port, good, Lot));
-                Trade(buys + 300f, "Усе", () => CareerMarket.CanSell(C(), port, good) > 0, () => CareerMarket.Sell(C(), port, good, int.MaxValue));
-                row += GoodH;
-
-                void Trade(float at, string text, Func<bool> can, Action act)
-                {
-                    var b = Button(x + at, y + row, 72f, text, UiTheme.Text, () => { act(); RefreshPort(); });
-                    b.shown = () => PortUp && can();
-                }
-            }
-
-            var quests = Button(x + 28f, y + row + 10f, 340f, "", UiTheme.Text, () => QuestWindow.Open());
-            quests.shown = () => PortUp;
-            quests.text = () =>
-            {
-                var task = CareerQuests.Offers(C(), port);
-                int n = 0;
-                if (task.Status == TaskStatus.RanToCompletion) foreach (var o in task.Result) if (CareerQuests.Fresh(C(), o)) n++;
-                return !task.IsCompleted ? "Питаємо про доручення…" : n > 0 ? $"Доручення порту: {n}  (J)" : "Доручень немає  (J)";
-            };
-            Text(28f, PortHigh - 62f, 420f, 19, () => ($"День {C().Day}, {Mathf.FloorToInt((float)C().Hour):00}:{Mathf.FloorToInt((float)(C().Hour % 1.0) * 60f):00}", UiTheme.Muted));
-            Button(x + PortWide - 496f, y + PortHigh - 76f, 220f, "Стояти добу", UiTheme.Text, () =>
-            {
-                C().time += 1.0;
-                CareerQuests.Look(C());
-                RefreshPort();
-            }).shown = () => PortUp;
-            var leave = Button(x + PortWide - 264f, y + PortHigh - 76f, 236f, "", UiTheme.Text, ClosePort);
-            leave.shown = () => PortUp;
-            leave.text = () => fromSea ? "У плавання  (Esc)" : "На мапу  (Esc)";
+            portRoot = Ui.Box(root, UiTheme.ModalShade);
             ShowPort();
             RefreshPort();
-
-            void Head(float at, string text) => Text(at, head, 300f, 17, () => (text, UiTheme.Muted));
-
-            void Text(float at, float top, float wide, int size, Func<(string, Color)> say, bool bold = false, TextAnchor anchor = TextAnchor.UpperLeft)
-            {
-                var l = Ui.Text(portBox, Mathf.RoundToInt(size * u), bold, anchor);
-                l.style.unityFontDefinition = UiTheme.Font;
-                l.enableRichText = false;
-                l.Place(Px(at, top, wide, size * 1.5f));
-                portTexts.Add((l, say));
-            }
         }
 
-        void ShowPort()
+        void ShowPort() => portRoot?.Show(PortUp);
+
+        /// <summary>After the map's own buttons, every frame.</summary>
+        void TickPort(bool byMouse, bool byPad)
         {
-            portShade.Show(PortUp);
-            portBox.Show(PortUp);
+            ShowPort();
+            if (!PortUp) return;
+            if (portWaits && CareerQuests.Offers(CareerSaves.Current, port).IsCompleted) RefreshPort();
+            var act = portBlocks.Tick(byMouse, byPad);
+            if (act == null) return;
+            act();
+            RefreshPort();
+        }
+
+        /// <summary>The screen made anew: her berth on top, then the goods by what is done with them here.</summary>
+        void RefreshPort()
+        {
+            if (!portOpen || portRoot == null) return;
+            var c = CareerSaves.Current;
+            var ship = c.ActiveShip;
+            var p = c.world.ports[port];
+            var ui = portBlocks;
+            var panel = ui.Begin(portRoot, u, PortWide, PortHigh);
+
+            var name = ui.Part(panel, 28f, 14f, 760f, 76f);
+            ui.Line(name, p.name, 32, UiTheme.Text, true);
+            ui.Line(name, $"{PortSize(p)}  ·  {map.OwnerOf(p)}{(CareerMarket.Yard(p) ? "  ·  верф" : "")}{(CareerMarket.Store(p) ? "  ·  склад" : "")}", 18, UiTheme.Muted);
+            var purse = ui.Part(panel, 800f, 14f, PortWide - 828f, 76f);
+            ui.Line(purse, $"{c.money:N0} песо", 30, UiTheme.Accent, true).Anchor(TextAnchor.UpperRight);
+            ui.Line(purse, $"День {c.Day}, {Mathf.FloorToInt((float)c.Hour):00}:{Mathf.FloorToInt((float)(c.Hour % 1.0) * 60f):00}", 18, UiTheme.Muted).Anchor(TextAnchor.UpperRight);
+
+            var state = ui.Part(panel, 0f, 94f, PortWide, 62f, UiTheme.ReadingSide);
+            int used = CareerHold.Used(ship), capacity = CareerHold.Capacity(ship.shipClass);
+            float depth = CareerHold.SafeDepth(ship);
+            State(28f, 560f, "Трюм", $"{used} / {capacity} т");
+            State(660f, 220f, "Треба води", depth > 0f ? $"{depth:0.0} м" : "—");
+            State(930f, 220f, "Хід", $"{CareerHold.Way(ship) * 100f:0} %");
+            ui.Part(state, 28f, 48f, 560f, 6f, UiTheme.BlockHead);
+            if (used > 0) ui.Part(state, 28f, 48f, 560f * used / capacity, 6f, UiTheme.Text);
+
+            var body = ui.Part(panel, 28f, 158f, PortWide - 56f, PortHigh - 158f - 84f);
+            var sells = ui.Block(body, "Порт продає", UiTheme.Text, "дешевше, ніж деінде");
+            Heads(sells, "Є в порту", "Купити");
+            var needs = ui.Block(body, "Порту потрібно", UiTheme.Success, "платить найдорожче");
+            Heads(needs, "Ще візьме", "Продати");
+            var rest = ui.Block(body, "Решта", UiTheme.Text, "візьме дешево й небагато");
+            foreach (var pair in CareerGoods.Names)
+            {
+                var trade = CareerMarket.Of(c.world, port, pair.Key);
+                Good(trade == PortTrade.Sells ? sells : trade == PortTrade.Needs ? needs : rest, pair.Key, pair.Value, trade);
+            }
+
+            var foot = ui.Part(panel, 28f, PortHigh - 72f, PortWide - 56f, 52f, across: true);
+            var offers = CareerQuests.Offers(c, port);
+            portWaits = !offers.IsCompleted;
+            int n = offers.Status == TaskStatus.RanToCompletion ? Array.FindAll(offers.Result, o => CareerQuests.Fresh(c, o)).Length : 0;
+            ui.Button(foot, portWaits ? "Питаємо про доручення…" : n > 0 ? $"Доручення порту: {n}  (J)" : "Доручень немає  (J)", () => QuestWindow.Open(), 320f,
+                edge: n > 0 ? UiTheme.MenuSelectionEdge : (Color?)null, centred: true);
+            ui.Gap(foot);
+            ui.Button(foot, "Стояти добу", () => { c.time += 1.0; CareerQuests.Look(c); }, 200f, centred: true);
+            ui.Button(foot, fromSea ? "У плавання  (Esc)" : "На мапу  (Esc)", ClosePort, 236f, centred: true, left: 12f);
+
+            void State(float x, float wide, string what, string much)
+            {
+                var s = ui.Part(state, x, 10f, wide, 34f, across: true);
+                ui.Line(s, what, 18, UiTheme.Muted);
+                ui.Gap(s);
+                ui.Line(s, much, 21, UiTheme.Text, true);
+            }
+
+            void Heads(VisualElement block, string much, string act)
+            {
+                var r = ui.Row(block, 26f, line: false);
+                ui.Cell(r, "Товар", NameW, UiTheme.Muted, false, 16);
+                ui.Cell(r, "Ціна за тонну", PriceW, UiTheme.Muted, size: 16);
+                ui.Cell(r, much, StockW, UiTheme.Muted, size: 16);
+                ui.Cell(r, "У трюмі", HoldW, UiTheme.Muted, size: 16);
+                ui.Gap(r);
+                ui.Line(r, act, 16, UiTheme.Muted);
+            }
+
+            void Good(VisualElement block, string good, string title, PortTrade trade)
+            {
+                bool sold = trade == PortTrade.Sells;
+                int own = CareerHold.Count(ship, good), all = 0;
+                foreach (var l in ship.hold) if (l.good == good) all += l.tons;
+                bool canBuy = CareerMarket.CanBuy(c, port, good) > 0, canSell = CareerMarket.CanSell(c, port, good) > 0;
+                var color = trade == PortTrade.Takes && all == 0 ? UiTheme.Muted : UiTheme.Text;
+                var r = ui.Row(block, GoodH, lit: !sold && canSell);
+                ui.Cell(r, char.ToUpper(title[0]) + title.Substring(1), NameW, color, false);
+                ui.Cell(r, (sold ? CareerMarket.Asks(good) : CareerMarket.Pays(trade, good)).ToString("N0"), PriceW, trade == PortTrade.Needs ? UiTheme.Success : color);
+                ui.Cell(r, $"{(sold ? CareerMarket.Stock(c, port, good) : CareerMarket.Room(c, port, good))} т", StockW, color);
+                ui.Cell(r, all == 0 ? "—" : all == own ? $"{own} т" : $"{own} т, справи {all - own} т", HoldW, all == 0 ? UiTheme.Muted : UiTheme.Text);
+                ui.Gap(r);
+                // what was bought just now may go back, at a loss
+                if (sold && canSell) Act($"Повернути по {CareerMarket.Pays(trade, good)}", true, 168f, () => CareerMarket.Sell(c, port, good, int.MaxValue));
+                if (sold) { Act($"+{Lot}", canBuy, 74f, () => CareerMarket.Buy(c, port, good, Lot)); Act("Макс", canBuy, 74f, () => CareerMarket.Buy(c, port, good, int.MaxValue)); }
+                else { Act($"−{Lot}", canSell, 74f, () => CareerMarket.Sell(c, port, good, Lot)); Act("Усе", canSell, 74f, () => CareerMarket.Sell(c, port, good, int.MaxValue)); }
+
+                void Act(string text, bool can, float wide, Action act) => ui.Button(r, text, can ? act : null, wide, size: 18, down: 3f, centred: true, left: 8f);
+            }
         }
 
         static string PortSize(Port p) => p.role switch { 3 => "Великий порт", 2 => "Середній порт", 1 => "Малий порт", _ => "Порт" };

@@ -19,9 +19,9 @@ namespace SailingGame.UI
     /// </summary>
     public sealed class QuestWindow : MonoBehaviour
     {
-        const float Wide = 1180f, High = 900f, Side = 350f, Top = 84f, Bottom = 90f;
+        const float Wide = 1180f, High = 900f, Side = 350f;
         /// <summary>So many rows fit on the left.</summary>
-        const int Rows = 11;
+        const int Rows = 10;
 
         static QuestWindow instance;
         static int closedAt = -1;
@@ -42,19 +42,10 @@ namespace SailingGame.UI
         }
         static int asked, askedAt = -1;
 
-        sealed class Btn
-        {
-            public VisualElement box;
-            public Action act;
-            public bool lit;
-        }
-
         CareerState career;
+        readonly UiBlocks ui = new UiBlocks();
         VisualElement root, left, right;
         Vector2Int builtFor;
-        float u;
-        readonly List<Btn> buttons = new List<Btn>();
-        Btn pressed;
         /// <summary>The one looked at: a <see cref="QuestState"/> or a <see cref="CareerQuests.Offer"/>.</summary>
         object chosen;
         bool asking, changed;
@@ -96,7 +87,7 @@ namespace SailingGame.UI
             IsOpen = false;
             closedAt = Time.frameCount;
             root.Show(false);
-            buttons.Clear();
+            ui.Clear();
             ways.Clear();
             awaited.Clear();
             GameTime.Release(this);
@@ -143,26 +134,10 @@ namespace SailingGame.UI
             if (pilotWanted) pilot = CareerQuests.Pilot(career);
             if (builtFor.x != Screen.width || builtFor.y != Screen.height || (pilotWanted && pilot != null) || awaited.Exists(t => t.IsCompleted)) Build();
 
-            var mouse = Mouse.current;
-            bool byMouse = mouse != null && !PadInput.UsingPad;
-            Vector2 at = byMouse ? mouse.position.ReadValue() : default;
-            at.y = Screen.height - at.y;
             PadNav.Layer(PadNav.QuestLayer);
-            Btn fired = null;
-            foreach (var b in buttons)
-            {
-                var r = b.box.worldBound;
-                if (!(r.width > 0f)) continue;   // not laid out yet
-                bool over = byMouse && r.Contains(at);
-                if (PadNav.Element(r)) fired = b;
-                bool focused = PadNav.LastFocused;
-                if (over && mouse.leftButton.wasPressedThisFrame) pressed = b;
-                if (over && mouse.leftButton.wasReleasedThisFrame && pressed == b) fired = b;
-                b.box.Fill(UiTheme.ButtonFill(enabled: true, pressed: pressed == b, hovered: over || focused));
-            }
-            if (byMouse && mouse.leftButton.wasReleasedThisFrame) pressed = null;
-            if (fired == null) return;
-            fired.act();
+            var act = ui.Tick(!PadInput.UsingPad, true);
+            if (act == null) return;
+            act();
             if (IsOpen) Build();
         }
 
@@ -205,36 +180,22 @@ namespace SailingGame.UI
         void Build()
         {
             builtFor = new Vector2Int(Screen.width, Screen.height);
-            u = Mathf.Min(Screen.height / 1080f, Screen.width / 1300f);
-            buttons.Clear();
             awaited.Clear();
-            pressed = null;
             pilotWanted = false;
-            root.Clear();
-            root.Place(0f, 0f, Screen.width, Screen.height);
+            var panel = ui.Begin(root, Mathf.Min(Screen.height / 1080f, Screen.width / 1300f), Wide, High);
             root.Show(true);
-            var panel = UiKit.Panel();
-            panel.style.position = Position.Absolute;
-            root.Add(panel);
-            panel.Place(Mathf.Round((Screen.width - Wide * u) * 0.5f), Mathf.Round((Screen.height - High * u) * 0.5f), Mathf.Round(Wide * u), Mathf.Round(High * u));
-            left = Column(28f, Top, Side);
-            right = Column(28f + Side + 36f, Top, Wide - Side - 92f);
-            var head = Column(28f, 20f, 700f);
-            Line(head, "Справи", 34, UiTheme.Text, true);
-            var foot = Column(Wide - 264f, High - 76f, 236f);
+            ui.Part(panel, 0f, 0f, Side, High, UiTheme.ReadingSide);
+            left = ui.Part(panel, 18f, 16f, Side - 36f, High - 32f);
+            right = ui.Part(panel, Side + 28f, 18f, Wide - Side - 56f, High - 108f);
+            var foot = ui.Part(panel, Side + 28f, High - 72f, Wide - Side - 56f, 52f, across: true);
+            ui.Line(left, "Справи", 32, UiTheme.Text, true);
             List();
-            if (chosen is QuestState s) Show(s);
+            if (chosen is QuestState s) Show(s, foot);
             else if (chosen is CareerQuests.Offer o) Show(o);
-            else Line(right, "Справ ще немає. Доручення дають у портах.", 21, UiTheme.Muted);
-            Button(foot, "Закрити  (Esc)", Close, centred: true);
-
-            VisualElement Column(float x, float y, float wide)
-            {
-                var c = Ui.Box(panel);
-                c.Place(Mathf.Round(x * u), Mathf.Round(y * u), Mathf.Round(wide * u), Mathf.Round((y < High * 0.5f ? High - Bottom - y : 60f) * u));
-                c.style.overflow = Overflow.Hidden;
-                return c;
-            }
+            else ui.Line(right, "Справ ще немає. Доручення дають у портах.", 21, UiTheme.Muted);
+            if (asking) return;   // the answer first
+            ui.Gap(foot);
+            ui.Button(foot, "Закрити  (Esc)", Close, 200f, centred: true);
         }
 
         /// <summary>The left side. With nothing chosen: what waits for a choice, or else the first.</summary>
@@ -249,100 +210,116 @@ namespace SailingGame.UI
                 if (!task.IsCompleted)
                 {
                     awaited.Add(task);
-                    Line(left, "Питаємо в порту…", 19, UiTheme.Muted);
+                    ui.Line(left, "Питаємо в порту…", 19, UiTheme.Muted);
                 }
                 else
                 {
                     int had = rows;
                     if (task.Status == TaskStatus.RanToCompletion)
-                        foreach (var o in task.Result) if (CareerQuests.Fresh(career, o)) Row(o, o.quest.def.title, "", UiTheme.Text);
-                    if (rows == had) Line(left, "Зараз немає", 19, UiTheme.Muted);
+                        foreach (var o in task.Result) if (CareerQuests.Fresh(career, o)) Row(o, o.quest.def.title, "Можна взяти", UiTheme.Success);
+                    if (rows == had) ui.Line(left, "Зараз немає", 19, UiTheme.Muted);
                 }
             }
             var under = career.quests.FindAll(s => !s.over);
             under.Sort((a, b) => a.number - b.number);
             var asks = under.FindAll(CareerQuests.Asks);
             under.RemoveAll(asks.Contains);
-            if (asks.Count + under.Count > 0) Head("У роботі");
+            if (asks.Count + under.Count > 0) Head($"У роботі  ·  {asks.Count + under.Count}");
             foreach (var s in asks) Row(s, s.def.title, "! Потрібне рішення", UiTheme.Accent);
-            foreach (var s in under) Row(s, s.def.title, "", UiTheme.Text);
+            foreach (var s in under) Row(s, s.def.title, "Триває", UiTheme.Muted);
             var over = career.quests.FindAll(s => s.over);
             over.Sort((a, b) => b.since.CompareTo(a.since));
-            if (over.Count > 0 && rows < Rows) Head("Завершені");
-            foreach (var s in over) Row(s, s.def.title, $"День {Day(s.since)}", UiTheme.Muted);
+            if (over.Count > 0 && rows < Rows) Head($"Завершені  ·  {over.Count}");
+            foreach (var s in over) Row(s, s.def.title, $"День {Day(s.since)}{(Paid(s) > 0 ? $"  ·  {Paid(s):N0} песо" : "")}", UiTheme.Muted);
 
-            void Head(string text) => Line(left, text, 17, UiTheme.Muted, false, rows > 0 ? 18f : 4f);
+            void Head(string text) => ui.Line(left, text, 17, UiTheme.Muted, false, rows > 0 ? 18f : 10f);
 
-            void Row(object of, string title, string under2, Color color)
+            void Row(object of, string title, string state, Color color)
             {
-                if (chosen == null) chosen = of;
+                chosen ??= of;
                 if (rows++ >= Rows) return;
-                var b = Button(left, title, () => Look(of));
-                b.lit = chosen == of;
-                b.box.Frame(UiTheme.BorderWidth, b.lit ? UiTheme.MenuSelectionEdge : Color.clear);
-                if (under2 != "") Line(b.box, under2, 16, color);
+                var b = ui.Button(left, title, () => Look(of), gap: 6f, edge: chosen == of ? UiTheme.MenuSelectionEdge : (Color?)null, down: 6f);
+                ui.Line(b, state, 16, color);
             }
         }
 
         void Show(CareerQuests.Offer o)
         {
             var def = o.quest.def;
-            Line(right, def.title, 28, UiTheme.Text, true);
-            Line(right, def.text, 21, UiTheme.Text, false, 10f);
+            ui.Line(right, def.title, 28, UiTheme.Text, true);
+            var b = Inside(ui.Block(right, "Доручення", UiTheme.Text));
+            ui.Line(b, def.text, 21, UiTheme.Text);
             foreach (var k in def.stakes)
-                if (k.kind == Quest.Cargo) Line(right, $"Вантаж: {CareerGoods.Names[k.good]}, {k.amount} т. У трюмі вільно {CareerHold.Free(career.ActiveShip)} т", 19, UiTheme.Text, false, 10f);
+                if (k.kind == Quest.Cargo) ui.Line(b, $"Вантаж: {CareerGoods.Names[k.good]}, {k.amount} т. У трюмі вільно {CareerHold.Free(career.ActiveShip)} т", 19, UiTheme.Muted, false, 8f);
+            ui.Button(b, "Узяти справу", () => Take(o), gap: 14f, color: UiTheme.Accent, edge: UiTheme.MenuSelectionEdge, centred: true);
             Places(o, def, o.parts);
-            Button(right, "Узяти справу", () => Take(o), 22f, UiTheme.Accent);
         }
 
-        void Show(QuestState s)
+        void Show(QuestState s, VisualElement foot)
         {
             var def = s.def;
-            Line(right, def.title, 28, UiTheme.Text, true);
+            ui.Line(right, def.title, 28, UiTheme.Text, true);
             if (s.over)
             {
-                Line(right, $"Завершено, день {Day(s.since)}", 19, UiTheme.Muted, false, 4f);
+                var end = Inside(ui.Block(right, "Підсумок", UiTheme.Text, $"завершено, день {Day(s.since)}"));
                 foreach (string id in s.outcomes)
-                    if (Array.Find(def.outcomes, o => o.id == id) is { text: { Length: > 0 } text }) Line(right, text, 21, UiTheme.Text, false, 10f);
-                int paid = 0;
-                foreach (string e in s.effects)
-                    if (e.StartsWith("pay ", StringComparison.Ordinal)) paid += int.Parse(e.Substring(4), System.Globalization.CultureInfo.InvariantCulture);
-                if (paid > 0) Line(right, $"Отримано {paid:N0} песо", 21, UiTheme.Success, false, 10f);
+                    if (Array.Find(def.outcomes, o => o.id == id) is { text: { Length: > 0 } text }) ui.Line(end, text, 21, UiTheme.Text);
+                if (Paid(s) > 0) ui.Line(end, $"Отримано {Paid(s):N0} песо", 21, UiTheme.Success, true, 6f);
                 Tally(s);
                 return;
             }
-            bool runs = CareerQuests.Asks(s);
             string now = Array.Find(def.situations, x => x.id == s.at)?.text ?? (s.at == Quest.End ? "Лишилося дочекатися того, що в дорозі." : "");
-            Line(right, now, 21, UiTheme.Text, false, 10f);
-            if (runs)
+            bool asks = CareerQuests.Asks(s);
+            var b = Inside(ui.Block(right, asks ? "Твоє рішення" : "Зараз", asks ? UiTheme.Accent : UiTheme.Text, edge: asks ? UiTheme.MenuSelectionEdge : (Color?)null));
+            ui.Line(b, now, 21, UiTheme.Text);
+            if (asks)
                 foreach (var option in QuestRunner.Options(s))
                 {
                     int over = CareerQuests.TooMuch(career, s, option);
-                    if (over > 0) Line(right, $"{option.text}. Не вистачає місця в трюмі: {over} т", 19, UiTheme.Warning, false, 12f);
-                    else Button(right, option.text, () => Choose(s, option), 10f);
+                    ui.Button(b, option.text, over > 0 ? (Action)null : () => Choose(s, option), gap: 8f);
+                    if (over > 0) ui.Line(b, $"! Не вистачає місця в трюмі: {over} т", 17, UiTheme.Warning, false, 2f);
                 }
             Tally(s);
             Places(s, def, s.parts);
             if (!CareerQuests.CanQuit(s)) return;
-            if (!asking) { Button(right, "Відмовитися від справи", () => asking = true, 22f); return; }
-            Line(right, "Відмовитися? Повернутися до цієї справи не можна.", 19, UiTheme.Warning, false, 22f);
-            Button(right, "Ні, продовжити", () => asking = false, 8f);
-            Button(right, "Так, відмовитися", () => Quit(s), 8f, UiTheme.Danger);
+            if (!asking) { ui.Button(foot, "Відмовитися від справи", () => asking = true, 270f, color: UiTheme.Muted, centred: true); return; }
+            ui.Line(foot, "! Повернутися до неї не можна буде", 19, UiTheme.Warning);
+            ui.Gap(foot);
+            ui.Button(foot, "Ні, продовжити", () => asking = false, 180f, centred: true);
+            ui.Button(foot, "Так, відмовитися", () => Quit(s), 190f, color: UiTheme.Danger, centred: true, left: 10f);
+        }
+
+        VisualElement Inside(VisualElement block)
+        {
+            var e = ui.Flow(block);
+            ui.Pad(e, 18f, 12f);
+            return e;
+        }
+
+        static int Paid(QuestState s)
+        {
+            int paid = 0;
+            foreach (string e in s.effects)
+                if (e.StartsWith("pay ", StringComparison.Ordinal)) paid += int.Parse(e.Substring(4), System.Globalization.CultureInfo.InvariantCulture);
+            return paid;
         }
 
         /// <summary>What is at stake and where it is now.</summary>
         void Tally(QuestState s)
         {
-            bool any = false;
+            VisualElement block = null;
             foreach (var k in s.def.stakes)
                 foreach (string t in k.told)
                 {
                     int gap = t.IndexOf(' '), n = gap > 0 ? s.Count(k.id, t.Substring(0, gap)) : 0;
                     if (n == 0) continue;
-                    if (!any) Line(right, "Рахунок", 17, UiTheme.Muted, false, 20f);
-                    any = true;
+                    bool first = block == null;
+                    block ??= ui.Block(right, "Рахунок", UiTheme.Text);
+                    var r = ui.Row(block, 38f, !first);
+                    ui.Line(r, k.name, 20, UiTheme.Text);
+                    ui.Gap(r);
                     string many = k.kind == Quest.Cargo ? $", {n} т" : k.amount > 1 ? $", {n}" : "";
-                    Line(right, $"{k.name}: {t.Substring(gap + 1)}{many}", 19, t.StartsWith("lost ", StringComparison.Ordinal) ? UiTheme.Danger : UiTheme.Text, false, 4f);
+                    ui.Line(r, t.Substring(gap + 1) + many, 20, t.StartsWith("lost ", StringComparison.Ordinal) ? UiTheme.Danger : UiTheme.Text);
                 }
         }
 
@@ -350,11 +327,12 @@ namespace SailingGame.UI
         /// names, so the order gives nothing away.</summary>
         void Places(object of, QuestDef def, List<QuestPart> parts)
         {
+            const float where = 270f, km = 110f, time = 120f, bad = 140f;
             string Role(QuestPart p) => Array.Find(def.roles, r => r.id == p.role)?.name ?? "";
+            int First(QuestPart p) => parts.FindIndex(q => Role(q) == Role(p));
             var shown = parts.FindAll(p => p.index >= 0 && Role(p) != "");
             if (shown.Count == 0) return;
-            shown.Sort((a, b) => Role(a) != Role(b) ? parts.IndexOf(parts.Find(p => Role(p) == Role(a))) - parts.IndexOf(parts.Find(p => Role(p) == Role(b)))
-                : string.CompareOrdinal(a.name, b.name));
+            shown.Sort((a, b) => First(a) != First(b) ? First(a) - First(b) : string.CompareOrdinal(a.name, b.name));
             if (!ways.TryGetValue(of, out var task))
             {
                 pilot ??= CareerQuests.Pilot(career);
@@ -362,61 +340,43 @@ namespace SailingGame.UI
                 else ways[of] = task = pilot.From(career.x, career.z, shown);
             }
             if (task != null && !task.IsCompleted) awaited.Add(task);
-            Line(right, "Місця й орієнтовний шлях від корабля", 17, UiTheme.Muted, false, 20f);
+            var block = ui.Block(right, "Місця", UiTheme.Text, "орієнтовний шлях від корабля");
+            var head = ui.Row(block, 26f, false);
+            ui.Cell(head, "", where, UiTheme.Muted, false, 16);
+            ui.Cell(head, "Шлях", km, UiTheme.Muted, size: 16);
+            ui.Cell(head, "Час", time, UiTheme.Muted, size: 16);
+            ui.Cell(head, "Поганий вітер", bad, UiTheme.Muted, size: 16);
             foreach (var p in shown)
             {
                 var way = task != null && task.Status == TaskStatus.RanToCompletion ? task.Result.Find(w => w.to == p) : null;
                 double dx = p.x - career.x, dz = p.z - career.z;
-                string name = p.name != "" ? $"{Role(p)}: {p.name}" : Role(p), how;
-                if (dx * dx + dz * dz <= (double)p.reach * p.reach) how = "корабель тут";
-                else if (task == null || !task.IsCompleted) how = "рахуємо шлях…";
-                else if (way == null || !way.found) how = "шлях невідомий";
-                else how = $"{way.km:0} км, близько {Span(way.days)}, за поганого вітру {Span(way.daysBad)}";
-                Line(right, $"{name}  ·  {how}", 19, UiTheme.Text, false, 6f);
-                if (way?.Warning is { } warning) Line(right, "! " + warning, 18, UiTheme.Warning, false, 2f);
-            }
-            if (!CareerScreen.IsOpen) return;
-            var row = Ui.Row(right);
-            row.style.position = Position.Relative;
-            row.style.flexShrink = 0f;
-            row.style.flexWrap = Wrap.Wrap;
-            foreach (var p in shown)
-            {
-                var b = Button(row, "На мапі: " + (p.name != "" ? p.name : Role(p)), () => { Close(); CareerScreen.ShowPlace(p.x, p.z); }, 8f, size: 17);
-                b.box.style.marginRight = 8f * u;
+                var r = ui.Row(block, 56f);
+                var name = ui.Flow(r);
+                name.style.width = ui.Scaled(where);
+                ui.Line(name, Role(p), 16, UiTheme.Muted);
+                if (p.name != "") ui.Line(name, p.name, 20, UiTheme.Text);
+                if (dx * dx + dz * dz <= (double)p.reach * p.reach) Told("корабель тут");
+                else if (task == null || !task.IsCompleted) Told("рахуємо шлях…");
+                else if (way == null || !way.found) Told("шлях невідомий");
+                else
+                {
+                    ui.Cell(r, $"{way.km:0} км", km, UiTheme.Text);
+                    ui.Cell(r, Span(way.days), time, UiTheme.Text);
+                    ui.Cell(r, Span(way.daysBad), bad, UiTheme.Text);
+                }
+                ui.Gap(r);
+                if (CareerScreen.IsOpen) ui.Button(r, "На мапі", () => { Close(); CareerScreen.ShowPlace(p.x, p.z); }, 92f, size: 17, down: 4f, centred: true);
+                if (way?.Warning is not { } warning) continue;
+                var warn = ui.Flow(block);
+                ui.Pad(warn, 18f, 0f);
+                warn.style.paddingBottom = ui.Scaled(8f);
+                ui.Line(warn, "! " + warning, 17, UiTheme.Warning);
+
+                void Told(string how) => ui.Cell(r, how, km + time + bad, UiTheme.Muted);
             }
         }
 
         static string Span(float days) => days < 1f ? $"{Mathf.Max(1, Mathf.CeilToInt(days * 24f))} год" : $"{days:0.#} доби";
         static int Day(double time) => (int)Math.Floor(time) + 1;
-
-        // ------------------------------------------------------------------ its parts
-
-        Label Line(VisualElement to, string text, int size, Color color, bool bold = false, float gap = 0f)
-        {
-            var l = Ui.Text(to, Mathf.RoundToInt(size * u), bold).InRow();
-            l.style.unityFontDefinition = UiTheme.Font;
-            l.style.whiteSpace = WhiteSpace.Normal;
-            l.style.marginTop = gap * u;
-            l.style.flexShrink = 0f;
-            l.enableRichText = false;
-            l.Set(text, color);
-            return l;
-        }
-
-        Btn Button(VisualElement to, string text, Action act, float gap = 6f, Color? color = null, bool centred = false, int size = 20)
-        {
-            var b = new Btn { act = act, box = new VisualElement { pickingMode = PickingMode.Ignore } };
-            var s = b.box.style;
-            s.flexShrink = 0f;
-            s.marginTop = gap * u;
-            s.paddingLeft = s.paddingRight = 14f * u;
-            s.paddingTop = s.paddingBottom = 9f * u;
-            to.Add(b.box);
-            var l = Line(b.box, text, size, color ?? UiTheme.Text);
-            if (centred) l.Anchor(TextAnchor.MiddleCenter);
-            buttons.Add(b);
-            return b;
-        }
     }
 }

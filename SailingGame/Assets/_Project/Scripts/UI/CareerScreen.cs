@@ -420,7 +420,6 @@ namespace SailingGame.UI
                 if (Clear && (calling >= 0 || map.TakeArrived() || map.WantsPort)) OpenPort();
                 if (map.WantsIsland) { ToIsland(); if (!open || resuming >= 0f) return; }
                 menuShade.Show(menuOpen);
-                ShowPort();
             }
             bool padMap = settingsWere || QuestWindow.IsOpen || (onMap && Clear);
             PadNav.Layer(padMap ? PadNav.NoLayer : PadNav.CareerLayer + (int)page);   // on the map the pad's buttons are the map's own
@@ -437,6 +436,8 @@ namespace SailingGame.UI
             }
             if (up) pressed = null;
             fired?.act();
+            if (!open || resuming >= 0f) return;
+            if (onMap) TickPort(byMouse, !padMap);
             if (!open || resuming >= 0f) return;
             // after the act: the buttons it made anew get their look in this very frame, or they would blink
             for (int i = 0; i < buttons.Count; i++)

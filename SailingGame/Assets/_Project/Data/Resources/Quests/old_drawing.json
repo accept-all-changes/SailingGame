@@ -9,7 +9,7 @@
     { "id": "bay",   "kind": "bay", "optional": true, "where": ["of coast"] }
   ],
   "stakes": [
-    { "id": "mark", "name": "Берег з малюнка", "told": ["charted нанесено на карту", "guessed позначено без певності"], "kind": "knowledge", "amount": 1, "at": "unknown" },
+    { "id": "mark", "name": "Берег з малюнка", "told": ["unknown не знайдено", "charted нанесено на карту", "guessed позначено без певності"], "kind": "knowledge", "amount": 1, "at": "unknown" },
     { "id": "haven", "name": "Бухта за мисом", "told": ["charted нанесено на карту"], "kind": "knowledge", "amount": 1, "at": "unknown" }
   ],
   "start": "clue",
