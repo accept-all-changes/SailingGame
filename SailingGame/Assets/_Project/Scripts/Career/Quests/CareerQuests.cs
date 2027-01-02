@@ -87,11 +87,68 @@ namespace SailingGame.Career.Quests
         {
             if (offer.parts == null) return null;
             var s = QuestRunner.Begin(offer.quest, offer.parts, career.time);
+            foreach (var q in career.quests) s.number = Math.Max(s.number, q.number);
+            s.number++;
             career.quests.Add(s);
             return s;
         }
 
-        /// <summary>Who reckons ways for the ship sailed now, for an offer or a quest under way; another ship — another pilot.
+        /// <summary>What an option would bring into the hold, t, over what is free there; 0: it may be chosen.</summary>
+        public static int TooMuch(CareerState career, QuestState s, Quest.Step option)
+        {
+            int more = Aboard(s, option.acts);
+            return more > 0 ? Math.Max(0, more - CareerHold.Free(career.ActiveShip)) : 0;
+        }
+
+        /// <summary>The player's choice. False: it is not to be had any more, or there is no room for its cargo.</summary>
+        public static bool Choose(CareerState career, QuestState s, Quest.Step option)
+        {
+            if (!Runs(s) || TooMuch(career, s, option) > 0 || !QuestRunner.Choose(s, option, career.time)) return false;
+            Stow(career, s);
+            Look(career);
+            return true;
+        }
+
+        /// <summary>A quest's cargo is gone over the side, or was taken: so many tons at most. Returns how many.</summary>
+        public static int Lose(CareerState career, QuestState s, string stake, int tons)
+        {
+            if (!Runs(s)) return 0;
+            tons = QuestRunner.Move(s, stake, Quest.Aboard, "lost", tons);
+            Stow(career, s);
+            Look(career);
+            return tons;
+        }
+
+        /// <summary>By how much these acts change what is aboard, t.</summary>
+        static int Aboard(QuestState s, QuestPhrase[] acts)
+        {
+            var then = s.Copy();
+            int sum = 0;
+            foreach (var k in s.def.stakes)
+            {
+                if (k.kind != Quest.Cargo) continue;
+                foreach (var a in acts)
+                    if (a.name == "move" && a.args[0] == k.id)
+                        QuestRunner.Move(then, k.id, a.args[2], a.args[3], a.args[1] == "all" ? int.MaxValue : int.Parse(a.args[1]));
+                sum += then.Count(k.id, Quest.Aboard) - s.Count(k.id, Quest.Aboard);
+            }
+            return sum;
+        }
+
+        /// <summary>The holds as the quest's tally has it.</summary>
+        static void Stow(CareerState career, QuestState s)
+        {
+            foreach (var k in s.def.stakes)
+            {
+                if (k.kind != Quest.Cargo) continue;
+                int more = s.Count(k.id, Quest.Aboard);
+                foreach (var ship in career.ships) more -= CareerHold.Count(ship, k.good, s.number);
+                if (more > 0 && !CareerHold.Load(career.ActiveShip, k.good, more, s.number)) Debug.LogError($"[Quest] {s.def.id}: no room for {more} t of {k.good}");
+                foreach (var ship in career.ships) if (more < 0) more += CareerHold.Unload(ship, k.good, -more, s.number);
+            }
+        }
+
+        /// <summary>Who reckons ways for the ship sailed now, with what she carries; another ship or cargo — another pilot.
         /// Null: her model is still being read, ask again.</summary>
         public static QuestPilot Pilot(CareerState career)
         {
@@ -103,9 +160,9 @@ namespace SailingGame.Career.Quests
             for (int i = 0; i < Winds; i++)
             {
                 var c = CareerClimate.At(career.world.seed, career.world.windAng, i * WindsApart);
-                winds.Add(law.In(c.windFrom, c.windSpeed, UI.CareerMap.Faster));
+                winds.Add(law.In(c.windFrom, c.windSpeed, UI.CareerMap.Faster * CareerHold.Way(career.ActiveShip)));
             }
-            return new QuestPilot(career.world, card.safeDepth, winds, UI.CareerMap.DaySeconds, UI.CareerMap.ShoalsTold);
+            return new QuestPilot(career.world, CareerHold.SafeDepth(career.ActiveShip), winds, UI.CareerMap.DaySeconds, UI.CareerMap.ShoalsTold);
         }
 
         /// <summary>Something happened to the player that quests may ask for: "ship.lost".</summary>
@@ -130,7 +187,10 @@ namespace SailingGame.Career.Quests
             var world = new World(career);
             foreach (var s in career.quests)
                 if (Runs(s) && QuestRunner.Tick(s, world))
+                {
+                    Stow(career, s);
                     Debug.Log($"[Quest] {s.def.id}: {(s.over ? "over, " + string.Join(", ", s.outcomes) : s.at)}");
+                }
         }
 
         static bool Runs(QuestState s)

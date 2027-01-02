@@ -37,7 +37,7 @@ namespace SailingGame.UI
         // ---- the ship and the wind
         SailLaw law;
         ShipWind wind;
-        float nextWind;
+        float nextWind, loaded;
 
         /// <summary>Her sails are known (her model is read); until then she does not sail.</summary>
         public bool Ready => law != null;
@@ -75,6 +75,9 @@ namespace SailingGame.UI
             Clear();
             law = null; wind = null; tacks = null; tacksRound = null;
         }
+
+        /// <summary>She draws more or less than she did: the shoals are to be looked at anew.</summary>
+        public void Draws() { tacks = null; tacksRound = null; }
 
         /// <summary>Back from the sea: she may have been changed there.</summary>
         public void Refit()
@@ -192,7 +195,8 @@ namespace SailingGame.UI
             {
                 nextWind = UnityEngine.Time.unscaledTime + 0.25f;
                 var now = career.Climate;
-                if (wind == null || now.windFrom != wind.from || now.windSpeed != wind.wind) wind = law.In(now.windFrom, now.windSpeed, faster);
+                float way = CareerHold.Way(career.ActiveShip);   // she is slower with a cargo
+                if (wind == null || now.windFrom != wind.from || now.windSpeed != wind.wind || way != loaded) wind = law.In(now.windFrom, now.windSpeed, faster * (loaded = way));
             }
             if (planning != null && planning.IsCompleted) TakePlan();
             if (found != null && found.IsCompleted)

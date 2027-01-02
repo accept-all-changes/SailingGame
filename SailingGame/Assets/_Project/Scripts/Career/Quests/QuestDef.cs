@@ -63,8 +63,9 @@ namespace SailingGame.Career.Quests
     [Serializable]
     public sealed class QuestStake
     {
-        /// <summary>kind "cargo": what is "aboard" may be thrown over at any time.</summary>
-        public string id = "", kind = "";
+        /// <summary>kind "cargo": tons of a <see cref="good"/> (CareerGoods); what is "aboard" lies in the player's hold and may be thrown
+        /// over at any time.</summary>
+        public string id = "", kind = "", good = "";
         public int amount;
         /// <summary>Where it is at first.</summary>
         public string at = "";

@@ -7,7 +7,7 @@
     { "id": "halfway", "kind": "port", "where": ["km yard 5..40", "km source 5..40"] },
     { "id": "runner",  "kind": "ship", "where": ["hired", "fast"] }
   ],
-  "stakes": [ { "id": "timber", "kind": "cargo", "amount": 40, "at": "source", "moving": ["runner"] } ],
+  "stakes": [ { "id": "timber", "kind": "cargo", "good": "timber", "amount": 40, "at": "source", "moving": ["runner"] } ],
   "start": "loading",
   "always": [
     { "when": "ship.at runner yard", "if": ["timber.runner > 0"], "do": ["move timber all runner delivered"] },

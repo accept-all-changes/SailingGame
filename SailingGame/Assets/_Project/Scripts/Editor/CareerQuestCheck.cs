@@ -92,6 +92,8 @@ namespace SailingGame.EditorTools
                 ("an unknown note", "old_drawing", "by_rock = 1", "by_rokc = 1", "search", "by_rokc"),
                 ("a hole in the outcomes", "timber_for_yard", "timber.delivered 1..14", "timber.delivered 1..3", "outcomes", "0 outcomes"),
                 ("outcomes one over another", "timber_for_yard", "timber.delivered 15..39", "timber.delivered 15..40", "outcomes", "2 outcomes"),
+                ("a cargo of nothing known", "timber_for_yard", "\"good\": \"timber\"", "\"good\": \"tinber\"", "stakes", "no good to carry"),
+                ("a cargo that comes by itself", "timber_for_yard", "\"move timber 15 aboard runner\", \"send", "\"move timber 1 runner aboard\", \"send", "transfer", "by a choice only"),
                 ("more than there is", "timber_for_yard", "move timber 40 source", "move timber 50 source", "loading", "more than there is"),
                 ("a wait without an end", "disputed_convoy", "\"when\": \"days 5\"", "\"when\": \"threat.near\"", "wait", "for ever"),
                 ("a step that repeats", "timber_for_yard", "\"when\": \"ship.at runner yard\", \"if\": [\"timber.runner > 0\"]", "\"when\": \"ship.at runner yard\"", "always", "repeats"),
@@ -215,6 +217,66 @@ namespace SailingGame.EditorTools
             int at = text.IndexOf(",\"quests\":", StringComparison.Ordinal), end = text.IndexOf(",\"savedAt\":", StringComparison.Ordinal);
             File.WriteAllText(path, text.Remove(at, end - at));
             Is(CareerSaves.Continue(1) && CareerSaves.Current.quests != null && CareerSaves.Current.quests.Count == 0, "a save from before the quests");
+            Laden();
+        }
+
+        /// <summary>The hold: room, owners, two quests with the same good, a save, and what the weight does.</summary>
+        static void Laden()
+        {
+            var career = CareerSaves.Current;
+            // the ships' cards are in the game's scene
+            var scene = UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/_Project/Scenes/Game.unity", UnityEditor.SceneManagement.OpenSceneMode.Additive);
+            foreach (var e in UnityEngine.Object.FindAnyObjectByType<UI.ShipSelectWindow>(FindObjectsInactive.Include).ships)
+                if (e != null && !string.IsNullOrEmpty(e.shipClass))
+                {
+                    var full = new CareerShip { shipClass = e.shipClass };
+                    int room = CareerHold.Capacity(e.shipClass);
+                    CareerHold.Load(full, "iron", room);
+                    float needs = CareerHold.SafeDepth(full), way = CareerHold.Way(full);
+                    // a great port takes her whatever she carries; lighter than she should be, she rises and is faster
+                    Is(room >= 125 && needs >= e.safeDepth && needs <= WorldPlan.Great + 0.01f && way >= 0.65f && way <= 0.81f
+                        && CareerHold.Deeper(e.shipClass, -50f) < 0f && CareerHold.Way(e.shipClass, -50f) > 1f,
+                        $"{e.shipClass}: {room} t, needs {needs:0.0} m full instead of {e.safeDepth:0.0}, {way:P0} of her speed; 50 t lighter {CareerHold.Deeper(e.shipClass, -50f):0.00} m, {CareerHold.Way(e.shipClass, -50f):P0}");
+                }
+
+            var ship = career.ActiveShip;
+            ship.shipClass = "DutchShip";
+            ship.hold.Clear();
+            Is(CareerHold.Load(ship, "sugar", 310) && !CareerHold.Load(ship, "sugar", 41) && CareerHold.Used(ship) == 310, "no more than there is room for");
+            QuestPart Port(string role, int i)
+            {
+                var p = career.world.ports[i];
+                return new QuestPart { role = role, kind = "port", index = i, name = p.name, x = p.site.anchorX, z = p.site.anchorZ, reach = 1000f };
+            }
+            QuestState Timber(int yard)
+            {
+                var parts = new List<QuestPart> { Port("yard", yard), Port("source", 1), Port("halfway", 2), new QuestPart { role = "runner", kind = "ship", name = "runner" } };
+                return CareerQuests.Begin(career, new CareerQuests.Offer { quest = CareerQuests.All["timber_for_yard"], parts = parts });
+            }
+            career.x = career.z = 0;
+            QuestState one = Timber(0), two = Timber(3);
+            Is(one.number != two.number && one.number > 0, "quests are told apart");
+            var all = QuestRunner.Options(one)[0];
+            Is(CareerQuests.TooMuch(career, one, all) == 0 && CareerQuests.Choose(career, one, all) && CareerHold.Free(ship) == 0, "40 t of timber aboard");
+            var some = QuestRunner.Options(two)[2];
+            Is(CareerQuests.TooMuch(career, two, some) == 15 && !CareerQuests.Choose(career, two, some) && two.at == "loading", "no room for the other's 15 t: refused, nothing changed");
+            Is(CareerHold.Unload(ship, "sugar", 20) == 20 && CareerQuests.Choose(career, two, some), "room is made and it is taken");
+            Is(CareerHold.Count(ship, "timber", one.number) == 40 && CareerHold.Count(ship, "timber", two.number) == 15 && CareerHold.Count(ship, "timber") == 0, "two quests and the player do not count each other's");
+
+            string before = JsonUtility.ToJson(ship);
+            Is(CareerSaves.Close() && CareerSaves.Continue(1), "the cargo is saved and read");
+            career = CareerSaves.Current; ship = career.ActiveShip; one = career.quests[0]; two = career.quests[1];
+            Is(JsonUtility.ToJson(ship) == before && ship.hold.Count == 3, "the hold is the same after it");
+
+            CareerQuests.Look(career);
+            Is(CareerQuests.Lose(career, two, "timber", 100) == 15 && two.Count("timber", "lost") == 15 && CareerHold.Count(ship, "timber", two.number) == 0, "thrown over");
+            var second = new CareerShip { shipClass = "HMSPandora" };
+            career.ships.Add(second);
+            Is(CareerHold.Shift(ship, second, "timber", 30, one.number) == 30 && CareerHold.Shift(ship, second, "sugar", 999) == 95 && CareerHold.Free(second) == 0, "shifted as much as has room");
+            To(career, one.Part("yard"), 1.0);
+            Is(one.at == "yard" && one.Count("timber", "delivered") == 40 && CareerHold.Count(ship, "timber", one.number) + CareerHold.Count(second, "timber", one.number) == 0, "delivered from both ships");
+            Is(CareerHold.Used(ship) == 195 && CareerHold.Used(second) == 95, "the player's own is where it was");
+            UnityEditor.SceneManagement.EditorSceneManager.CloseScene(scene, true);
         }
 
         /// <summary>The ways of a small and of the largest ship to every port: the large one is warned of more, and never of a port

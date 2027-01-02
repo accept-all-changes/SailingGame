@@ -10,6 +10,8 @@ namespace SailingGame.Career.Quests
     public sealed class QuestState
     {
         public QuestDef def = new QuestDef();
+        /// <summary>From 1, no two of a career alike: whose a cargo is (<see cref="CargoLot.quest"/>).</summary>
+        public int number;
         /// <summary>Who plays what; an optional role that was not found is not here.</summary>
         public List<QuestPart> parts = new List<QuestPart>();
         /// <summary>The situation, and the career's time it began.</summary>

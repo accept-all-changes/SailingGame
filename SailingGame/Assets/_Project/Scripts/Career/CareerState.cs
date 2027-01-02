@@ -91,5 +91,7 @@ namespace SailingGame.Career
         public const string First = "DutchShip";
         /// <summary>ShipHull.shipClass.</summary>
         public string shipClass;
+        /// <summary>What she carries (<see cref="CareerHold"/>).</summary>
+        public List<CargoLot> hold = new List<CargoLot>();
     }
 }

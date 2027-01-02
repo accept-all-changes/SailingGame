@@ -70,6 +70,7 @@ namespace SailingGame.UI
         readonly List<(Vector2 to, Port port)> orders = new List<(Vector2, Port)>();   // not plotted yet
         Task<(List<(float x, float z)> way, float shoals)> plotting;
         Port plottingTo;
+        Vector2 plottingAt;
         bool stale;
         int speed;
 
@@ -147,11 +148,12 @@ namespace SailingGame.UI
             placing = Task.Run(() => { var p = WorldPlaces.Of(world); return (p, p.borders.ConvertAll(b => ((Faction)(b.who - 1), new CareerLine(b.line, true, 2)))); });
         }
 
-        /// <summary>The sea as it is for the active ship: her shoals by her draught.</summary>
+        /// <summary>The sea as it is for the active ship: her shoals by her draught with what she carries.</summary>
         Task<WorldRoute> Chart()
         {
             var w = world;
-            float depth = this.depth = ShipCard.Find(career.ActiveShip.shipClass)?.safeDepth ?? 0f;
+            float depth = this.depth = CareerHold.SafeDepth(career.ActiveShip);
+            weighed = CareerHold.Weight(career.ActiveShip);
             return Task.Run(() => new WorldRoute(w, depth));
         }
 
@@ -160,6 +162,34 @@ namespace SailingGame.UI
         {
             Forget();
             course.ShipChanged();
+            sea = null;
+            charting = Chart();
+        }
+
+        /// <summary>A draught changed by less is none, m.</summary>
+        const float SameDraught = 0.05f;
+        float weighed;             // her weight when the depth above was reckoned, t
+
+        /// <summary>Her weight is another. Deeper: her course may lead over what are shoals to her now, and is plotted anew to the same
+        /// places. Lighter: she goes on, and may go where she could not.</summary>
+        void Weigh()
+        {
+            float weight = CareerHold.Weight(career.ActiveShip);
+            if (weight == weighed) return;
+            weighed = weight;
+            float now = CareerHold.SafeDepth(career.ActiveShip);
+            if (Mathf.Abs(now - depth) < SameDraught) return;
+            Debug.Log($"[Career] her weight: {weight:F0} t over her own, she needs {now:F2} m of water instead of {depth:F2}");
+            if (now > depth)
+            {
+                var goals = new List<(Vector2, Port)>();
+                foreach (var s in stops) goals.Add((new Vector2(way[s.at].x, way[s.at].z), s.port));
+                if (plotting != null && !stale) goals.Add((plottingAt, plottingTo));
+                goals.AddRange(orders);
+                Forget();
+                orders.AddRange(goals);
+            }
+            course.Draws();
             sea = null;
             charting = Chart();
         }
@@ -509,6 +539,7 @@ namespace SailingGame.UI
         {
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
             Plot();
+            Weigh();
             stopsAt.Clear();
             foreach (var s in stops) stopsAt.Add(s.at);
             course.Tick(sea, depth, stopsAt, stops.Count > 0 && stops[0].port != null, Speeds[speed]);
@@ -833,6 +864,7 @@ namespace SailingGame.UI
             var (to, port) = orders[0];
             orders.RemoveAt(0);
             plottingTo = port;
+            plottingAt = to;
             float x = (float)career.x, z = (float)career.z;
             if (way != null) (x, z) = way[way.Count - 1];
             var route = sea;

@@ -45,6 +45,9 @@ namespace SailingGame.UI
             { "AleksandrFrigate", (650f, true) },      // estimate from her size: 39.6 m × ~10 m × 3.1 m
         };
 
+        /// <summary>Her displacement, t; 0 — not known.</summary>
+        public static float TonsOf(string shipClass) => Tons.TryGetValue(shipClass, out var t) ? t.tons : 0f;
+
         static readonly Regex YearInTitle = new Regex(@"\s*\((\d{4})\)\s*$");
 
         public static ShipCard Of(ShipSelectWindow.Entry e)

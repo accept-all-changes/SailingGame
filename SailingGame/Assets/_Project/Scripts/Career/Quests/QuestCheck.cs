@@ -70,6 +70,8 @@ namespace SailingGame.Career.Quests
                 if (s.over)
                 {
                     foreach (string id in s.outcomes) came.Add(id);
+                    foreach (var k in quest.def.stakes)
+                        if (k.kind == Quest.Cargo && s.Count(k.id, Quest.Aboard) > 0) say("outcomes", $"{k.id} is left aboard, nobody's: {s.Key()}");
                     foreach (string g in groups)
                     {
                         int n = 0;
@@ -110,10 +112,10 @@ namespace SailingGame.Career.Quests
                 foreach (var k in quest.def.stakes)
                 {
                     int some = Math.Max(1, k.amount / 4);
-                    if (k.kind != "cargo" || s.at == Quest.End || s.used.Contains(-1) || s.Count(k.id, "aboard") < some) continue;
+                    if (k.kind != Quest.Cargo || s.at == Quest.End || s.used.Contains(-1) || s.Count(k.id, Quest.Aboard) < some) continue;
                     var to = s.Copy();
                     to.used.Add(-1);
-                    QuestRunner.Move(to, k.id, "aboard", "lost", some);
+                    QuestRunner.Move(to, k.id, Quest.Aboard, "lost", some);
                     back[Put(to)].Add(i);
                 }
             }

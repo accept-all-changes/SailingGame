@@ -12,6 +12,8 @@ namespace SailingGame.Career.Quests
     {
         /// <summary>The last situation: not written in the file, every quest has it.</summary>
         public const string End = "end";
+        /// <summary>A stake's kind, and its place, that are the hold of the player's ship.</summary>
+        public const string Cargo = "cargo", Aboard = "aboard";
 
         public sealed class Step
         {
@@ -73,6 +75,8 @@ namespace SailingGame.Career.Quests
             {
                 if (!Name(s.id) || stakes.ContainsKey(s.id)) Bad("stakes", $"\"{s.id}\" is no name, or there are two");
                 if (s.amount <= 0 || !Name(s.at)) Bad("stakes", $"{s.id}: needs an amount and a place at first");
+                if (s.kind == Cargo != CareerGoods.Names.ContainsKey(s.good)) Bad("stakes", $"{s.id}: \"{s.good}\" is no good to carry, or its kind is not \"{Cargo}\"");
+                if (s.kind == Cargo && s.at == Aboard) Bad("stakes", $"{s.id}: is aboard before there is a choice");
                 stakes[s.id] = s;
                 places.Add(s.id + "." + s.at);
                 foreach (string m in s.moving) asked.Add(("stakes", s.id + "." + m, false));
@@ -121,6 +125,12 @@ namespace SailingGame.Career.Quests
         Step Of(string at, QuestHandler h)
         {
             if (h.to == "" && h.@do.Length == 0) Bad(at, $"\"{h.when}\" does nothing");
+            foreach (string a in h.@do)
+            {
+                // she may have no room for it: a choice can be refused, what happens cannot
+                var p = a.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
+                if (p.Length == 5 && p[0] == "move" && p[4] == Aboard && stakes.TryGetValue(p[1], out var s) && s.kind == Cargo) Bad(at, $"\"{a}\": a cargo comes aboard by a choice only");
+            }
             return Add(new Step { at = at, when = Phrase(at, h.when, QuestWord.When), tests = Tests(at, h.@if), acts = Acts(at, h.@do), to = h.to, once = h.once });
         }
 
