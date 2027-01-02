@@ -35,6 +35,9 @@ namespace SailingGame.Career
         public int sails;
         public float speed;
 
+        /// <summary>Under way and over, in the order they began (M22.20).</summary>
+        public List<Quests.QuestState> quests = new List<Quests.QuestState>();
+
         /// <summary>When it was last saved, UTC, ISO 8601.</summary>
         public string savedAt;
         public WorldData world;

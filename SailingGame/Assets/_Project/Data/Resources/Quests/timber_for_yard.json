@@ -1,0 +1,51 @@
+{
+  "id": "timber_for_yard",
+  "title": "Деревина для верфі",
+  "roles": [
+    { "id": "yard",    "kind": "port", "where": ["size 3"] },
+    { "id": "source",  "kind": "port", "where": ["km yard 20..60"] },
+    { "id": "halfway", "kind": "port", "where": ["km yard 5..40", "km source 5..40"] },
+    { "id": "runner",  "kind": "ship", "where": ["hired", "fast"] }
+  ],
+  "stakes": [ { "id": "timber", "kind": "cargo", "amount": 40, "at": "source", "moving": ["runner"] } ],
+  "start": "loading",
+  "always": [
+    { "when": "ship.at runner yard", "if": ["timber.runner > 0"], "do": ["move timber all runner delivered"] },
+    { "when": "ship.gone runner", "if": ["timber.runner > 0"], "do": ["move timber all runner lost"] },
+    { "when": "ship.lost", "do": ["move timber all aboard lost"], "to": "end" },
+    { "when": "player.quits", "do": ["move timber all aboard lost"], "to": "end" }
+  ],
+  "situations": [
+    { "id": "loading", "text": "Верф чекає на 40 мір лісу. Для першого ремонту досить 15.",
+      "options": [
+        { "text": "Узяти все", "do": ["move timber 40 source aboard"], "to": "passage" },
+        { "text": "15 відправити швидким судном, решту везти самому", "do": ["move timber 15 source runner", "move timber 25 source aboard", "send runner yard"], "to": "passage" },
+        { "text": "Узяти 15 і йти без нічого зайвого", "do": ["move timber 15 source aboard"], "to": "passage" } ] },
+    { "id": "passage",
+      "on": [
+        { "when": "player.at yard", "do": ["move timber all aboard delivered"], "to": "yard" },
+        { "when": "wind.against yard", "once": true, "to": "delayed" },
+        { "when": "threat.near", "once": true, "to": "delayed" } ] },
+    { "id": "delayed", "text": "Прямий шлях тепер довгий або небезпечний.",
+      "options": [
+        { "text": "Лишитися на безпечному курсі", "to": "passage" },
+        { "text": "Піти коротшим шляхом", "do": ["note short_way"], "to": "passage" },
+        { "text": "Зайти дорогою й відправити частину вперед", "if": ["timber.aboard >= 15", "timber.runner = 0"], "to": "transfer" } ] },
+    { "id": "transfer",
+      "on": [
+        { "when": "player.at halfway", "if": ["timber.aboard >= 15"], "do": ["move timber 15 aboard runner", "send runner yard"], "to": "passage" },
+        { "when": "player.at yard", "do": ["move timber all aboard delivered"], "to": "yard" } ] },
+    { "id": "yard", "text": "Ліс на березі. Який корабель лагодити першим?",
+      "options": [
+        { "text": "Фрегат", "if": ["timber.delivered >= 15"], "do": ["note first_frigate"], "to": "end" },
+        { "text": "Транспорт", "if": ["timber.delivered >= 15"], "do": ["note first_transport"], "to": "end" },
+        { "text": "Здати те, що є", "if": ["timber.delivered < 15"], "to": "end" } ] }
+  ],
+  "outcomes": [
+    { "id": "pay", "if": ["timber.delivered > 0"], "do": ["pay_each timber.delivered 3"] },
+    { "id": "both", "group": "yard", "if": ["timber.delivered >= 40"], "do": ["repair yard 2", "trust yard 2"] },
+    { "id": "one", "group": "yard", "if": ["timber.delivered 15..39"], "do": ["repair yard 1", "trust yard 1"] },
+    { "id": "scraps", "group": "yard", "if": ["timber.delivered 1..14"], "do": ["fact yard still_waits"] },
+    { "id": "none", "group": "yard", "if": ["timber.delivered = 0"], "do": ["trust yard -1"] }
+  ]
+}

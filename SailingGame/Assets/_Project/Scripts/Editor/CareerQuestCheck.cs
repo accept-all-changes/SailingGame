@@ -1,0 +1,278 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using SailingGame.Career;
+using SailingGame.Career.Quests;
+using SailingGame.MapGen;
+using UnityEditor;
+using UnityEngine;
+using Debug = UnityEngine.Debug;
+
+namespace SailingGame.EditorTools
+{
+    /// <summary>
+    /// The career's quests checked without the game (MECHANICS.md M22.20): each file goes every way through, quests broken on
+    /// purpose are told of, every quest is cast and played at random in 20 worlds, one is played by the real world's own words
+    /// and goes on alike after a save. In Temp, never in the player's slots.
+    /// Unity.exe -batchmode -quit -projectPath … -executeMethod SailingGame.EditorTools.CareerQuestCheck.Run [-questSeeds N]
+    /// </summary>
+    public static class CareerQuestCheck
+    {
+        const string Folder = "Assets/_Project/Data/Resources/Quests";
+        /// <summary>Random games of a quest in one world, and turns in one of them at most.</summary>
+        const int Games = 200, Turns = 2000;
+
+        static bool ok;
+
+        [MenuItem("SailingGame/Check Career Quests")]
+        public static void Run()
+        {
+            if (Application.isPlaying) { Debug.LogError("[QuestCheck] not while playing"); return; }
+            int seeds = 20;
+            var args = Environment.GetCommandLineArgs();
+            int a = Array.IndexOf(args, "-questSeeds");
+            if (a >= 0 && a + 1 < args.Length) seeds = int.Parse(args[a + 1]);
+
+            string was = CareerSaves.Folder;
+            string dir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Temp", "CareerQuestCheck");
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            CareerSaves.Folder = dir;
+            ok = true;
+            try
+            {
+                Files();
+                Broken();
+                for (int seed = 1; seed <= seeds; seed++)
+                {
+                    var t = Stopwatch.StartNew();
+                    var world = CareerWorld.Make(seed);
+                    long made = t.ElapsedMilliseconds;
+                    t.Restart();
+                    string said = Dry(world, seed);
+                    Debug.Log($"[QuestCheck] world {seed} in {made} ms, quests in {t.ElapsedMilliseconds} ms: {said}");
+                    if (seed == 1) Played(world);
+                }
+            }
+            catch (Exception e) { ok = false; Debug.LogException(e); }
+            finally
+            {
+                if (CareerSaves.CurrentSlot > 0) CareerSaves.Delete(CareerSaves.CurrentSlot);
+                CareerSaves.Folder = was;
+            }
+            Debug.Log(ok ? "[QuestCheck] OK" : "[QuestCheck] FAILED");
+            if (Application.isBatchMode) EditorApplication.Exit(ok ? 0 : 1);
+        }
+
+        static string Text(string id) => File.ReadAllText($"{Folder}/{id}.json");
+
+        static void Files()
+        {
+            var files = Directory.GetFiles(Folder, "*.json");
+            foreach (string path in files)
+            {
+                string name = Path.GetFileName(path);
+                var wrong = QuestCheck.Wrong(File.ReadAllText(path), name, out int states);
+                Is(wrong.Count == 0, $"{name}: {states} states" + (wrong.Count == 0 ? "" : "\n" + string.Join("\n", wrong)));
+            }
+            Is(CareerQuests.All.Count == files.Length, $"the game reads all {files.Length}");
+        }
+
+        /// <summary>Each fault is told of, with the file and where it is.</summary>
+        static void Broken()
+        {
+            var all = new (string what, string quest, string from, string to, string at, string says)[]
+            {
+                ("a mistyped key", "timber_for_yard", "\"once\"", "\"onec\"", "", "onec"),
+                ("no such word", "timber_for_yard", "wind.against yard", "wind.agianst yard", "passage", "unknown word"),
+                ("no such role", "timber_for_yard", "player.at halfway", "player.at halway", "transfer", "halway"),
+                ("no such situation", "timber_for_yard", "\"to\": \"delayed\"", "\"to\": \"dleayed\"", "passage", "dleayed"),
+                ("a mistyped place", "timber_for_yard", "timber.delivered < 15", "timber.delivred < 15", "yard", "timber.delivred"),
+                ("an unknown note", "old_drawing", "by_rock = 1", "by_rokc = 1", "search", "by_rokc"),
+                ("a hole in the outcomes", "timber_for_yard", "timber.delivered 1..14", "timber.delivered 1..3", "outcomes", "0 outcomes"),
+                ("outcomes one over another", "timber_for_yard", "timber.delivered 15..39", "timber.delivered 15..40", "outcomes", "2 outcomes"),
+                ("more than there is", "timber_for_yard", "move timber 40 source", "move timber 50 source", "loading", "more than there is"),
+                ("a wait without an end", "disputed_convoy", "\"when\": \"days 5\"", "\"when\": \"threat.near\"", "wait", "for ever"),
+                ("a step that repeats", "timber_for_yard", "\"when\": \"ship.at runner yard\", \"if\": [\"timber.runner > 0\"]", "\"when\": \"ship.at runner yard\"", "always", "repeats"),
+                ("a situation nobody comes to", "disputed_convoy", "\"to\": \"hold\"", "\"to\": \"sail\"", "hold", "never comes"),
+                ("no way to the end", "old_drawing", "{ \"when\": \"player.at giver\", \"to\": \"end\" }", "{ \"when\": \"player.at giver\", \"to\": \"home\" }", "home", "no way to the end"),
+                ("a role before the one it is measured from", "timber_for_yard", "\"where\": [\"size 3\"]", "\"where\": [\"km source 1..9\"]", "roles, yard", "source"),
+            };
+            foreach (var (what, quest, from, to, at, says) in all)
+            {
+                string good = Text(quest), bad = good.Replace(from, to);
+                var wrong = QuestCheck.Wrong(bad, quest + ".json", out _);
+                string told = wrong.Find(w => w.StartsWith(quest + ".json" + (at == "" ? "" : ", " + at)) && w.Contains(says));
+                Is(bad != good && told != null, $"{what}: " + (told ?? "not told; " + string.Join(" | ", wrong)));
+            }
+            Is(QuestCheck.Wrong("{ \"id\": ", "cut.json", out _).Count > 0, "a file cut short");
+        }
+
+        // ------------------------------------------------------------------ twenty worlds
+
+        /// <summary>Says yes to one question at a time.</summary>
+        sealed class Chance : IQuestWorld
+        {
+            public double Time { get; set; }
+            public string yes;
+            public bool Holds(QuestPhrase when, QuestState state) => when.text == yes;
+        }
+
+        static string Dry(WorldData world, int seed)
+        {
+            var said = new List<string>();
+            var rng = new System.Random(seed);
+            var sea = new QuestSea(world);
+            foreach (var quest in CareerQuests.All.Values)
+            {
+                string id = quest.def.id;
+                var t = Stopwatch.StartNew();
+                var parts = QuestCast.Find(quest, sea, seed, out string missing);
+                if (parts == null) { Is(false, $"world {seed}, {id}: nothing for \"{missing}\""); continue; }
+                long cast = t.ElapsedMilliseconds;
+                var again = QuestCast.Find(quest, sea, seed, out _);
+                if (again == null || !parts.Select(p => p.index).SequenceEqual(again.Select(p => p.index))) Is(false, $"world {seed}, {id}: cast otherwise the second time");
+                var ends = new HashSet<string>();
+                int longest = 0;
+                for (int g = 0; g < Games; g++)
+                {
+                    var s = QuestRunner.Begin(quest, parts, 0);
+                    var w = new Chance();
+                    int turn = 0;
+                    for (; !s.over && turn < Turns; turn++)
+                    {
+                        w.Time += rng.NextDouble();
+                        w.yes = null;
+                        var options = QuestRunner.Options(s);
+                        if (options.Count > 0 && rng.Next(2) == 0) QuestRunner.Choose(s, options[rng.Next(options.Count)], w.Time);
+                        else
+                        {
+                            var when = quest.steps[rng.Next(quest.steps.Count)].when;
+                            // given up now and then only, or hardly any game would come to its end
+                            if (when != null && when.word.moment && ((when.name != "player.quits" && when.name != "ship.lost") || rng.Next(20) == 0)) QuestRunner.Tell(s, when.text);
+                            else w.yes = when?.text;
+                        }
+                        QuestRunner.Tick(s, w);
+                    }
+                    longest = Math.Max(longest, turn);
+                    string wrong = !s.over ? $"not over in {Turns} turns, {s.at}" : null;
+                    foreach (var k in quest.def.stakes)
+                        if (s.tally.Where(c => c.of == k.id).Sum(c => c.n) != k.amount || s.tally.Exists(c => c.n < 0)) wrong = $"the tally of {k.id} does not add up";
+                    foreach (var group in quest.def.outcomes.Where(o => o.group != "").GroupBy(o => o.group))
+                        if (s.over && group.Count(o => s.outcomes.Contains(o.id)) != 1) wrong = $"group {group.Key}: {string.Join(", ", s.outcomes)}";
+                    if (wrong != null) { Is(false, $"world {seed}, {id}, game {g}: {wrong}"); break; }
+                    ends.UnionWith(s.outcomes);
+                }
+                said.Add($"{id} ({string.Join(", ", parts.Where(p => p.index >= 0).Select(p => $"{p.role} {(p.name != "" ? p.name : "№" + p.index)}"))}; outcomes {ends.Count}/{quest.outcomes.Length}, ≤ {longest} turns, cast in {cast} ms, {sea.Count} ways)");
+            }
+            return string.Join("; ", said);
+        }
+
+        // ------------------------------------------------------------------ the real words, and a save
+
+        static void Played(WorldData world)
+        {
+            Is(CareerSaves.Begin(1, CareerState.New("Quests", world)), "a career begins");
+            var career = CareerSaves.Current;
+            var timber = CareerQuests.Find(career, "timber_for_yard", 1).Result;
+            Is(CareerQuests.Begin(career, timber) == null, "ships are wanted: " + timber.why);
+            var offer = CareerQuests.Find(career, "old_drawing", 5).Result;
+            Warned(career, offer);
+            var s = CareerQuests.Begin(career, offer);
+            var other = CareerQuests.Begin(career, CareerQuests.Find(career, "old_drawing", 6).Result);
+            Is(s != null && other != null, "two at once " + offer.why);
+            if (s == null || other == null) return;
+
+            Is(QuestRunner.Choose(s, QuestRunner.Options(s)[1], career.time) && s.at == "search", "the cape is chosen");
+            To(career, s.Part("coast"), 1.0);          // midnight
+            Is(s.at == "search", "nothing is seen by night");
+            To(career, s.Part("coast"), 1.5);
+            Is(s.at == "found" && QuestRunner.Options(s).Count == 1, "the coast is seen by day; no bay, no choice of one");
+
+            string before = JsonUtility.ToJson(s);
+            Is(CareerSaves.Close() && CareerSaves.Continue(1), "saved and read");
+            career = CareerSaves.Current;
+            Is(career.quests.Count == 2 && JsonUtility.ToJson(career.quests[0]) == before, "the quest is the same after it");
+            CareerQuests.Look(career);                  // takes the definitions apart again
+            foreach (var q in new[] { s, career.quests[0] })
+            {
+                // the one that was never saved and the one that was go on alike
+                if (q == s) career.quests.Add(s);
+                Is(QuestRunner.Choose(q, QuestRunner.Options(q)[0], career.time) && q.at == "home", "marked");
+            }
+            To(career, s.Part("giver"), 2.5);
+            Is(s.over && JsonUtility.ToJson(s) == JsonUtility.ToJson(career.quests[0]), "both end alike: " + string.Join("; ", s.effects));
+            Is(s.outcomes.Count == 1 && s.outcomes[0] == "right" && s.effects.Contains("pay 100"), "by the tally");
+            Is(!career.quests[1].over, "the other quest is where it was");
+            QuestRunner.Tell(career.quests[1], "player.quits");
+            CareerQuests.Look(career);
+            Is(career.quests[1].over && career.quests[1].outcomes.Contains("nothing"), "and is given up");
+
+            string path = CareerSaves.PathOf(1);
+            CareerSaves.Close();
+            string text = File.ReadAllText(path);
+            int at = text.IndexOf(",\"quests\":", StringComparison.Ordinal), end = text.IndexOf(",\"savedAt\":", StringComparison.Ordinal);
+            File.WriteAllText(path, text.Remove(at, end - at));
+            Is(CareerSaves.Continue(1) && CareerSaves.Current.quests != null && CareerSaves.Current.quests.Count == 0, "a save from before the quests");
+        }
+
+        /// <summary>The ways of a small and of the largest ship to every port: the large one is warned of more, and never of a port
+        /// that takes her (its role 3); the quest is offered her all the same.</summary>
+        static void Warned(CareerState career, CareerQuests.Offer offer)
+        {
+            var ports = new List<QuestPart>();
+            for (int i = 0; i < career.world.ports.Count; i++)
+            {
+                var p = career.world.ports[i];
+                ports.Add(new QuestPart { role = "p" + i, kind = "port", index = i, name = p.name, x = p.site.anchorX, z = p.site.anchorZ, reach = 1000f });
+            }
+            string was = career.ActiveShip.shipClass;
+            // the ships' cards are in the game's scene
+            var scene = UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/_Project/Scenes/Game.unity", UnityEditor.SceneManagement.OpenSceneMode.Additive);
+            var told = new List<int>();
+            foreach (string ship in new[] { "DutchShip", "SantisimaTrinidad2" })
+            {
+                career.ActiveShip.shipClass = ship;
+                // the game reads her model meanwhile; here nothing goes on while we wait, so she is made at once
+                var card = UI.ShipCard.Find(ship);
+                var made = card?.player;
+                var pilot = CareerQuests.Pilot(career);
+                if (made != null) UnityEngine.Object.DestroyImmediate(made.gameObject);
+                Is(pilot != null, ship + " has a pilot" + (card == null ? ": no card" : ""));
+                if (pilot == null) continue;
+                var t = Stopwatch.StartNew();
+                var ways = pilot.From(career.x, career.z, ports).Result;
+                long ms = t.ElapsedMilliseconds;
+                foreach (var w in ways.Where(w => w.Warning != null).Take(3)) Debug.Log($"[QuestCheck] {ship}: {w.Warning} ({w.shoals:0} m of shoals)");
+                var far = ways.Where(w => w.found).OrderByDescending(w => w.km).First();
+                Debug.Log($"[QuestCheck] {ship}: {ways.Count} ways in {ms} ms; the farthest {far.to.name}, {far.km:0} km, {far.days:0.0} days, {far.daysBad:0.0} in a bad wind");
+                Is(ways.TrueForAll(w => w.found && w.days >= 0f && w.daysBad >= w.days), ship + " comes to every port");
+                var wrong = ways.FindAll(w => w.shallow && career.world.ports[w.to.index].role == 3);
+                Is(wrong.Count == 0, ship + " is not warned of the great ports" + string.Concat(wrong.Select(w => "; " + w.Warning)));
+                told.Add(ways.Count(w => w.shallow));
+                // the plan gives a middling port a fairway for middling ships: the warning must not say less
+                var middling = ways.FindAll(w => w.shallow && career.world.ports[w.to.index].role == 2);
+                Is(middling.TrueForAll(w => w.water >= WorldPlan.Middle - 1f), $"{ship}: fairways of {middling.Count} middling ports, the least {(middling.Count > 0 ? middling.Min(w => w.water) : 0f):0.0} m");
+                Is(pilot.From(career.x, career.z, offer.parts).Result.Count == offer.parts.Count, ship + " is told of every place of the quest");
+            }
+            career.ActiveShip.shipClass = was;
+            UnityEditor.SceneManagement.EditorSceneManager.CloseScene(scene, true);
+            Is(told.Count == 2 && told[1] > told[0], $"warnings of {string.Join(" and ", told)} ports");
+        }
+
+        static void To(CareerState career, QuestPart part, double time)
+        {
+            career.x = part.x;
+            career.z = part.z;
+            career.time = time;
+            CareerQuests.Look(career);
+        }
+
+        static void Is(bool yes, string what)
+        {
+            Debug.Log($"[QuestCheck] {(yes ? "ok" : "FAILED")}: {what}");
+            ok &= yes;
+        }
+    }
+}

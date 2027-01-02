@@ -21,7 +21,7 @@ namespace SailingGame.UI
     sealed class CareerMap
     {
         /// <summary>The real seconds a day takes at ×1, and how many times faster than in a battle she sails here.</summary>
-        const float DaySeconds = 360f, Faster = 10f;
+        internal const float DaySeconds = 360f, Faster = 10f;
         public static readonly int[] Speeds = { 1, 2, 4, 8 };
         /// <summary>The least of the world the screen's height shows, m.</summary>
         const float Closest = 24400f;
@@ -847,7 +847,7 @@ namespace SailingGame.UI
         }
 
         /// <summary>So much of a course over shoals is told of, m.</summary>
-        const float ShoalsTold = 300f;
+        internal const float ShoalsTold = 300f;
 
         /// <summary>A plotted course: the way itself, or its next leg.</summary>
         void Take(List<(float x, float z)> found, float shoals)

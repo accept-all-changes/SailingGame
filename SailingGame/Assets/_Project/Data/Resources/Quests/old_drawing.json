@@ -1,0 +1,54 @@
+{
+  "id": "old_drawing",
+  "title": "Берег за старим малюнком",
+  "roles": [
+    { "id": "giver", "kind": "port" },
+    { "id": "coast", "kind": "island", "where": ["no_port", "km giver 10..50"] },
+    { "id": "twin",  "kind": "island", "where": ["no_port", "like coast", "km coast 3..30"] },
+    { "id": "bay",   "kind": "bay", "optional": true, "where": ["of coast"] }
+  ],
+  "stakes": [
+    { "id": "mark", "kind": "knowledge", "amount": 1, "at": "unknown" },
+    { "id": "haven", "kind": "knowledge", "amount": 1, "at": "unknown" }
+  ],
+  "start": "clue",
+  "always": [
+    { "when": "ship.lost", "to": "end" },
+    { "when": "player.quits", "to": "end" }
+  ],
+  "situations": [
+    { "id": "clue", "text": "На малюнку скеля, мис і два острови один за одним. За чим шукати?",
+      "options": [
+        { "text": "За скелею: видно здалеку, але скель багато", "do": ["note by_rock"], "to": "search" },
+        { "text": "За мисом: треба пройти вздовж берега", "do": ["note by_cape"], "to": "search" },
+        { "text": "За тим, як острови стають один за одного", "do": ["note by_line"], "to": "search" } ] },
+    { "id": "search",
+      "on": [
+        { "when": "player.sees coast", "if": ["by_rock = 0"], "to": "found" },
+        { "when": "player.sees coast", "if": ["by_rock = 1"], "to": "doubt" },
+        { "when": "player.sees twin", "once": true, "to": "doubt" } ] },
+    { "id": "doubt", "text": "Схоже на малюнок, але певності нема.",
+      "options": [
+        { "text": "Зайти з іншого курсу", "do": ["note by_rock 0", "note by_line"], "to": "search" },
+        { "text": "Дочекатися ранкового світла", "to": "morning" },
+        { "text": "Позначити тут", "do": ["move mark 1 unknown guessed"], "to": "home" } ] },
+    { "id": "morning",
+      "on": [ { "when": "days 1", "do": ["note by_rock 0"], "to": "search" } ] },
+    { "id": "found", "text": "Це той берег.",
+      "options": [
+        { "text": "Позначити й повертатися", "do": ["move mark 1 unknown charted"], "to": "home" },
+        { "text": "Позначити й оглянути бухту за мисом", "if": ["has bay"], "do": ["move mark 1 unknown charted"], "to": "inside" } ] },
+    { "id": "inside",
+      "on": [
+        { "when": "player.at bay", "do": ["move haven 1 unknown charted"], "to": "home" },
+        { "when": "player.at giver", "to": "end" } ] },
+    { "id": "home",
+      "on": [ { "when": "player.at giver", "to": "end" } ] }
+  ],
+  "outcomes": [
+    { "id": "right", "group": "drawing", "if": ["mark.charted = 1"], "do": ["pay 100", "trust giver 1", "chart coast"] },
+    { "id": "guess", "group": "drawing", "if": ["mark.guessed = 1"], "do": ["pay 30", "chart_unsure coast"] },
+    { "id": "nothing", "group": "drawing", "if": ["mark.unknown = 1"] },
+    { "id": "bay", "if": ["haven.charted = 1"], "do": ["chart bay"] }
+  ]
+}

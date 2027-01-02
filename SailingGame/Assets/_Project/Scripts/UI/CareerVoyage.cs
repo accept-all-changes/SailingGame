@@ -274,6 +274,7 @@ namespace SailingGame.UI
             if (IslandMap.Instance != null && IslandMap.Instance.PlaceNow is WorldPlace now) career.Place = now;   // the window goes with her (#347)
             career.heading = Mathf.Repeat(Mathf.Atan2(bow.x, bow.z) * Mathf.Rad2Deg, 360f);
             weatherAt = career.time += seconds / DayLasts;
+            Career.Quests.CareerQuests.Tick(career);
             KeepWeather(seconds);
             if (OceanFFT.Instance != null) SeaReach.Tick(middleX, middleZ, OceanFFT.Instance.windDirection, seconds);
             career.sails = sails != null ? sails.Tier : 0;

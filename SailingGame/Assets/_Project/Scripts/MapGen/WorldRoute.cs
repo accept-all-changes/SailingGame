@@ -181,6 +181,43 @@ namespace SailingGame.MapGen
             return null;
         }
 
+        /// <summary>The least water on the deepest way from a place to the sea she is afloat in, m: what its fairway takes. Infinite: she is
+        /// afloat there already. 0: no way.</summary>
+        /// <param name="berth">nearer to the place than this its water is not asked: there the shore evens it out</param>
+        public float Fairway(float x, float z, WorldFloor floor, float berth)
+        {
+            var at = Water(x, z);
+            int from = Index(at.x, at.z);
+            if (from < 0 || cells[from] < Shoal) return float.PositiveInfinity;
+            float by = floor.n / (float)n;
+            float Depth(int k)
+            {
+                if (Sq((k % n - from % n) * Cell) + Sq((k / n - from / n) * Cell) < Sq(berth)) return float.MaxValue;
+                floor.At((k % n + 0.5f) * by, (k / n + 0.5f) * by, out float water, out _, out _);
+                return water;
+            }
+            var best = new Dictionary<int, float>();
+            var heap = new Heap();
+            best[from] = Depth(from);
+            heap.Push(-best[from], from, best[from]);
+            while (heap.Count > 0)
+            {
+                heap.Pop(out int k, out float water);
+                if (water < best[k]) continue;
+                if (cells[k] < Shoal) return water;
+                for (int s = 0; s < 4; s++)
+                {
+                    int o = k + StepX[s] + StepY[s] * n;
+                    if (cells[o] >= Shut) continue;
+                    float w = Math.Min(water, Depth(o));
+                    if (best.TryGetValue(o, out float old) && old >= w) continue;
+                    best[o] = w;
+                    heap.Push(-w, o, w);
+                }
+            }
+            return 0f;
+        }
+
         /// <summary>How much of a way goes over water too shallow for her, m.</summary>
         public float OverShoals(List<(float x, float z)> way)
         {

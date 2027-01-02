@@ -304,6 +304,7 @@ namespace SailingGame.UI
             double went = on.Sail(go, wind, 0.5f * faster, out bool come);
             (career.x, career.z, career.heading) = (on.x, on.z, on.heading);
             career.time += went / daySeconds;
+            Career.Quests.CareerQuests.Tick(career);
             Pass();
             return come;
         }
