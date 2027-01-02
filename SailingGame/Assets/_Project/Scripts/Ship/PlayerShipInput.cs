@@ -92,7 +92,7 @@ namespace SailingGame.Ship
             // A side loaded with another kind draws its charge and loads this one now (a whole reload)
             if (pick) { helm.Redraw(Broadside.Port); helm.Redraw(Broadside.Starboard); }
             // R / G: start the job, or call it off (only after ShipCrewOrders.cancelAfter seconds)
-            if (!GunLaying.WindowOpen() && !SailingGame.UI.StatsWindow.IsOpen && !SailingGame.UI.CheckList.Typing)
+            if (!GunLaying.WindowOpen() && !SailingGame.UI.StatsWindow.IsOpen && !SailingGame.UI.QuestWindow.IsOpen && !SailingGame.UI.CheckList.Typing)
             {
                 if (keyboard.rKey.wasPressedThisFrame)
                 {

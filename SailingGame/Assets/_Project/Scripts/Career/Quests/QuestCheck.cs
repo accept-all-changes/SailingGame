@@ -29,6 +29,12 @@ namespace SailingGame.Career.Quests
             var said = new HashSet<string>();
             void Say(string at, string what) { if (said.Add(at + what)) wrong.Add($"{file}, {at}: {what}"); }
 
+            // what the player reads
+            if (def.text == "") Say("text", "nothing tells what it is about");
+            foreach (var s in def.situations) if (s.text == "") Say(s.id, "no text for the journal");
+            foreach (var o in def.outcomes) if (o.text == "") Say("outcomes, " + o.id, "no text for the journal");
+            foreach (var k in def.stakes) if (k.name == "" || k.told.Length == 0) Say("stakes, " + k.id, "no name, or nothing told of it");
+
             var optional = Array.FindAll(def.roles, r => r.optional);
             for (int without = 0; without < 1 << optional.Length; without++)
             {

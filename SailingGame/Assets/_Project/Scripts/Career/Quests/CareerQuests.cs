@@ -8,7 +8,7 @@ namespace SailingGame.Career.Quests
 {
     /// <summary>
     /// The quests of the career being played (MECHANICS.md M22.20): any number at once, kept in <see cref="CareerState.quests"/>.
-    /// Main thread only. The player has no way to them yet: taking one, the choices and the end are #412.
+    /// Main thread only. The player's way to them is <see cref="UI.QuestWindow"/> (M22.23).
     /// </summary>
     public static class CareerQuests
     {
@@ -65,7 +65,8 @@ namespace SailingGame.Career.Quests
         static QuestSea sea;
 
         /// <summary>Looks for a quest's places, in the background: the ways by sea take their time.</summary>
-        public static Task<Offer> Find(CareerState career, string id, int seed)
+        /// <param name="first">who plays the first role; −1: anyone</param>
+        public static Task<Offer> Find(CareerState career, string id, int seed, int first = -1)
         {
             if (!All.TryGetValue(id, out var quest)) return Task.FromResult(new Offer { why = "no such quest" });
             string why = NotYet(quest);
@@ -76,10 +77,62 @@ namespace SailingGame.Career.Quests
             {
                 lock (here)
                 {
-                    var parts = QuestCast.Find(quest, here, seed, out string missing);
+                    var parts = QuestCast.Find(quest, here, seed, out string missing, first);
                     return new Offer { quest = quest, parts = parts, why = parts == null ? $"this world has nothing for \"{missing}\"" : null };
                 }
             });
+        }
+
+        /// <summary>A port has other quests after so many days.</summary>
+        const double OffersFor = 10;
+        static (WorldData world, int port, int turn) offersOf;
+        static Task<Offer[]> offers;
+
+        /// <summary>What a port has for the player in these days: a quest whose first role is a port may be had in each that
+        /// suits it, the same for everyone who asks. <see cref="Fresh"/> tells those still to be taken.</summary>
+        public static Task<Offer[]> Offers(CareerState career, int port)
+        {
+            var of = (career.world, port, (int)(career.time / OffersFor));
+            if (offers != null && offersOf == of) return offers;
+            offersOf = of;
+            var all = new List<Task<Offer>>();
+            foreach (var q in All.Values)
+                if (q.def.roles.Length > 0 && q.def.roles[0].kind == "port" && NotYet(q) == null)
+                    all.Add(Find(career, q.def.id, career.world.seed + port * 7919 + of.Item3 * 104729, port));
+            return offers = Task.WhenAll(all);
+        }
+
+        /// <summary>There is one, and the player has never taken it with the same places.</summary>
+        public static bool Fresh(CareerState career, Offer offer)
+        {
+            if (offer.parts == null) return false;
+            foreach (var s in career.quests)
+                if (s.def.id == offer.quest.def.id && s.parts.Count == offer.parts.Count && s.parts.TrueForAll(p => offer.parts.Exists(o => o.role == p.role && o.index == p.index))) return false;
+            return true;
+        }
+
+        static readonly List<QuestState> news = new List<QuestState>();
+
+        /// <summary>The last quest that has come to a choice or to its end by itself; told once. Null: none.</summary>
+        public static QuestState TakeNews(CareerState career)
+        {
+            var s = news.FindLast(career.quests.Contains);
+            news.Clear();
+            return s;
+        }
+
+        /// <summary>The player's answer is waited for.</summary>
+        public static bool Asks(QuestState s) => Runs(s) && QuestRunner.Options(s).Count > 0;
+
+        public static bool CanQuit(QuestState s) => Runs(s) && s.quest.steps.Exists(h => h.when != null && h.when.text == Quits);
+        const string Quits = "player.quits";
+
+        /// <summary>The player gives this one up.</summary>
+        public static void Quit(CareerState career, QuestState s)
+        {
+            if (!CanQuit(s)) return;
+            QuestRunner.Tell(s, Quits);
+            Look(career);
         }
 
         /// <summary>The player takes it, whatever ship she is in: what is wrong with the ship <see cref="Pilot"/> tells before.</summary>
@@ -192,6 +245,7 @@ namespace SailingGame.Career.Quests
                 if (Runs(s) && QuestRunner.Tick(s, world))
                 {
                     Stow(career, s);
+                    if (s.over || QuestRunner.Options(s).Count > 0) news.Add(s);
                     Debug.Log($"[Quest] {s.def.id}: {(s.over ? "over, " + string.Join(", ", s.outcomes) : s.at)}");
                 }
         }

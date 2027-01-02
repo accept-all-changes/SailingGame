@@ -1,15 +1,16 @@
 {
   "id": "old_drawing",
   "title": "Берег за старим малюнком",
+  "text": "У порту є старий малюнок берега без назви. Схожих островів поблизу два. Знайди справжній, познач на карті й повернися. Берег видно лише вдень.",
   "roles": [
-    { "id": "giver", "kind": "port" },
-    { "id": "coast", "kind": "island", "where": ["no_port", "km giver 10..50"] },
-    { "id": "twin",  "kind": "island", "where": ["no_port", "like coast", "km coast 3..30"] },
+    { "id": "giver", "kind": "port", "name": "Замовник" },
+    { "id": "coast", "kind": "island", "name": "Схожий берег", "where": ["no_port", "km giver 10..50"] },
+    { "id": "twin",  "kind": "island", "name": "Схожий берег", "where": ["no_port", "like coast", "km coast 3..30"] },
     { "id": "bay",   "kind": "bay", "optional": true, "where": ["of coast"] }
   ],
   "stakes": [
-    { "id": "mark", "kind": "knowledge", "amount": 1, "at": "unknown" },
-    { "id": "haven", "kind": "knowledge", "amount": 1, "at": "unknown" }
+    { "id": "mark", "name": "Берег з малюнка", "told": ["charted нанесено на карту", "guessed позначено без певності"], "kind": "knowledge", "amount": 1, "at": "unknown" },
+    { "id": "haven", "name": "Бухта за мисом", "told": ["charted нанесено на карту"], "kind": "knowledge", "amount": 1, "at": "unknown" }
   ],
   "start": "clue",
   "always": [
@@ -22,7 +23,7 @@
         { "text": "За скелею: видно здалеку, але скель багато", "do": ["note by_rock"], "to": "search" },
         { "text": "За мисом: треба пройти вздовж берега", "do": ["note by_cape"], "to": "search" },
         { "text": "За тим, як острови стають один за одного", "do": ["note by_line"], "to": "search" } ] },
-    { "id": "search",
+    { "id": "search", "text": "Підійди вдень до схожого берега й звір його з малюнком.",
       "on": [
         { "when": "player.sees coast", "if": ["by_rock = 0"], "to": "found" },
         { "when": "player.sees coast", "if": ["by_rock = 1"], "to": "doubt" },
@@ -32,23 +33,23 @@
         { "text": "Зайти з іншого курсу", "do": ["note by_rock 0", "note by_line"], "to": "search" },
         { "text": "Дочекатися ранкового світла", "to": "morning" },
         { "text": "Позначити тут", "do": ["move mark 1 unknown guessed"], "to": "home" } ] },
-    { "id": "morning",
+    { "id": "morning", "text": "Чекаємо ранкового світла поблизу берега.",
       "on": [ { "when": "days 1", "do": ["note by_rock 0"], "to": "search" } ] },
     { "id": "found", "text": "Це той берег.",
       "options": [
         { "text": "Позначити й повертатися", "do": ["move mark 1 unknown charted"], "to": "home" },
         { "text": "Позначити й оглянути бухту за мисом", "if": ["has bay"], "do": ["move mark 1 unknown charted"], "to": "inside" } ] },
-    { "id": "inside",
+    { "id": "inside", "text": "Берег позначено. Оглянь бухту за мисом або повертайся до замовника.",
       "on": [
         { "when": "player.at bay", "do": ["move haven 1 unknown charted"], "to": "home" },
         { "when": "player.at giver", "to": "end" } ] },
-    { "id": "home",
+    { "id": "home", "text": "Поверни малюнок і карту замовнику.",
       "on": [ { "when": "player.at giver", "to": "end" } ] }
   ],
   "outcomes": [
-    { "id": "right", "group": "drawing", "if": ["mark.charted = 1"], "do": ["pay 100", "trust giver 1", "chart coast"] },
-    { "id": "guess", "group": "drawing", "if": ["mark.guessed = 1"], "do": ["pay 30", "chart_unsure coast"] },
-    { "id": "nothing", "group": "drawing", "if": ["mark.unknown = 1"] },
-    { "id": "bay", "if": ["haven.charted = 1"], "do": ["chart bay"] }
+    { "id": "right", "text": "Берег справжній, замовник задоволений.", "group": "drawing", "if": ["mark.charted = 1"], "do": ["pay 100", "trust giver 1", "chart coast"] },
+    { "id": "guess", "text": "Позначка непевна. Замовник заплатив лише частину.", "group": "drawing", "if": ["mark.guessed = 1"], "do": ["pay 30", "chart_unsure coast"] },
+    { "id": "nothing", "text": "Берег так і не знайдено.", "group": "drawing", "if": ["mark.unknown = 1"] },
+    { "id": "bay", "text": "На карті з'явилася нова бухта.", "if": ["haven.charted = 1"], "do": ["chart bay"] }
   ]
 }

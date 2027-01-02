@@ -42,7 +42,7 @@ namespace SailingGame.UI
             go.AddComponent<TeamFlagsHud>();
         }
 
-        bool Hidden => MainMenu.IsOpen || ShipSelectWindow.IsOpen || StatsWindow.IsOpen || GameMenu.IsOpen
+        bool Hidden => MainMenu.IsOpen || ShipSelectWindow.IsOpen || StatsWindow.IsOpen || QuestWindow.IsOpen || GameMenu.IsOpen
                        || BattleSummaryWindow.IsOpen || ReplayPlayer.Playing;
 
         void Update()

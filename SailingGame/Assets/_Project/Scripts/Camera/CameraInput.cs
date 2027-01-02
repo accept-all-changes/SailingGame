@@ -90,7 +90,7 @@ namespace SailingGame.CameraControl
             bool sim = laying && !SailingGame.Combat.AimAssist.Arcade;
             var kb = Keyboard.current;
             bool blocked = !Application.isFocused || SailingGame.Combat.GunLaying.WindowOpen() ||
-                SailingGame.UI.StatsWindow.IsOpen || SailingGame.UI.ShipSelectWindow.IsOpen ||
+                SailingGame.UI.StatsWindow.IsOpen || SailingGame.UI.QuestWindow.IsOpen || SailingGame.UI.ShipSelectWindow.IsOpen ||
                 SailingGame.UI.WeatherOverlay.Typing;
             bool mouseBlocked = blocked || (kb != null && kb.altKey.isPressed);
             bool overUi = !looking && (!SailingGame.Combat.GunLaying.PointerFree(f.cursor) || SailingGame.UI.ReplayPlayer.Blocks(f.cursor));
@@ -201,7 +201,7 @@ namespace SailingGame.CameraControl
             bool pressed = (kb != null && kb.vKey.wasPressedThisFrame) ||
                            (SailingGame.Core.PadInput.CreateHeld && !SailingGame.UI.PadNav.Active);   // the pad: Create held (#155)
             return pressed && !SailingGame.UI.WeatherOverlay.Typing &&
-                   !SailingGame.UI.ShipSelectWindow.IsOpen && !SailingGame.UI.StatsWindow.IsOpen && !SailingGame.UI.GameMenu.IsOpen;
+                   !SailingGame.UI.ShipSelectWindow.IsOpen && !SailingGame.UI.StatsWindow.IsOpen && !SailingGame.UI.QuestWindow.IsOpen && !SailingGame.UI.GameMenu.IsOpen;
         }
 
         /// <summary>Input of the free flight; the ship's own keys are off meanwhile (PlayerShipInput).</summary>
@@ -210,7 +210,7 @@ namespace SailingGame.CameraControl
             var f = new FlyInputFrame();
             var mouse = Mouse.current;
             var kb = Keyboard.current;
-            bool windows = SailingGame.UI.GameMenu.IsOpen || SailingGame.UI.ShipSelectWindow.IsOpen || SailingGame.UI.StatsWindow.IsOpen;
+            bool windows = SailingGame.UI.GameMenu.IsOpen || SailingGame.UI.ShipSelectWindow.IsOpen || SailingGame.UI.StatsWindow.IsOpen || SailingGame.UI.QuestWindow.IsOpen;
             if (mouse != null)
             {
                 bool held = !windows && (mouse.rightButton.isPressed || mouse.middleButton.isPressed);

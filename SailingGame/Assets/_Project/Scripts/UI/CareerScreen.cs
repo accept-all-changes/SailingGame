@@ -108,6 +108,28 @@ namespace SailingGame.UI
         /// <summary>The paper map is up, with nothing over the way to it.</summary>
         internal static bool OnMap => instance != null && instance.open && instance.page == Page.Map && instance.map != null && instance.map.Ready && instance.resuming < 0f;
 
+        /// <summary>The quests' window may open over the map or the port.</summary>
+        internal static bool QuestsFit => OnMap && !instance.menuOpen && !instance.settingsWere && !SettingsWindow.IsOpen && !WeatherOverlay.IsOpen;
+        /// <summary>The map itself takes the pad's buttons.</summary>
+        internal static bool MapClear => QuestsFit && instance.Clear;
+        /// <summary>The port she lies in, on the map; −1: none.</summary>
+        internal static int PortNow => OnMap ? instance.portOpen ? instance.port : instance.map.PortHere : -1;
+
+        /// <summary>The quests have changed something: saved, and the port tells of it.</summary>
+        internal static void QuestsDone()
+        {
+            if (!OnMap) { CareerSaves.Save(); return; }
+            instance.map.Save();
+            instance.RefreshPort();
+        }
+
+        internal static void ShowPlace(float x, float z)
+        {
+            if (!OnMap) return;
+            instance.portOpen = instance.fromSea = false;
+            instance.map.Show(x, z);
+        }
+
         /// <summary>F11: another ship for this career. Up close she goes to the map first: the scene has the old one.</summary>
         internal static void ChangeShip(string shipClass)
         {
@@ -259,6 +281,7 @@ namespace SailingGame.UI
         void CloseMap()
         {
             menuOpen = portOpen = false;
+            calling = -1;
             map?.Dispose();
             map = null;
             if (IslandMap.Instance != null) IslandMap.Instance.DropPlace();
@@ -335,7 +358,7 @@ namespace SailingGame.UI
         void Update()
         {
             PaintAhead();
-            if (!open || resuming >= 0f) return;
+            if (!open || resuming >= 0f || QuestWindow.Blocks) return;
             if (SettingsWindow.IsOpen && !MainMenu.IsOpen && PadInput.Cancel()) SettingsWindow.Close();   // else the main menu does
             if (page == Page.Making)
             {
@@ -384,7 +407,7 @@ namespace SailingGame.UI
 
             var mouse = Mouse.current;
             Vector2 at = mouse != null ? mouse.position.ReadValue() : new Vector2(-1f, -1f);
-            bool byMouse = mouse != null && !PadInput.UsingPad && !settingsWere && !WeatherOverlay.Blocks(at);
+            bool byMouse = mouse != null && !PadInput.UsingPad && !settingsWere && !QuestWindow.Blocks && !WeatherOverlay.Blocks(at);
             at.y = Screen.height - at.y;
             bool down = byMouse && mouse.leftButton.wasPressedThisFrame, up = byMouse && mouse.leftButton.wasReleasedThisFrame;
             if (down && page == Page.New) typing = nameField.r.Contains(at) ? nameField : seedField.r.Contains(at) ? seedField : null;
@@ -394,12 +417,12 @@ namespace SailingGame.UI
                 bool over = false;
                 foreach (var b in buttons) over |= b.Shown && b.r.Contains(at);
                 map.Tick(at, byMouse && !over, Clear);
-                if ((map.TakeArrived() || map.WantsPort) && Clear) OpenPort();
+                if (Clear && (calling >= 0 || map.TakeArrived() || map.WantsPort)) OpenPort();
                 if (map.WantsIsland) { ToIsland(); if (!open || resuming >= 0f) return; }
                 menuShade.Show(menuOpen);
                 ShowPort();
             }
-            bool padMap = settingsWere || (onMap && Clear);
+            bool padMap = settingsWere || QuestWindow.IsOpen || (onMap && Clear);
             PadNav.Layer(padMap ? PadNav.NoLayer : PadNav.CareerLayer + (int)page);   // on the map the pad's buttons are the map's own
             Btn fired = null;
             int focused = -1;
@@ -670,6 +693,10 @@ namespace SailingGame.UI
             map.Build(root, u);
             float y = Screen.height / u - 78f, mid = Screen.width / u * 0.5f;
             Button(28f, y, 170f, "Меню  (Esc)", UiTheme.Text, () => MapMenu(true)).shown = () => Clear;
+            var quests = Button(206f, y, 226f, "", UiTheme.Text, () => QuestWindow.Open());
+            quests.shown = () => Clear;
+            quests.lit = () => QuestWindow.Asked > 0;
+            quests.text = () => (QuestWindow.Asked > 0 ? "Потрібне рішення" : "Справи") + (PadInput.UsingPad ? "  (▼)" : "  (J)");
             var go = Button(mid - 215f, y, 190f, "Пауза", UiTheme.Text, map.PauseOrGo);
             go.shown = () => Clear;
             go.text = () => map.Paused ? "Плисти" : "Пауза";

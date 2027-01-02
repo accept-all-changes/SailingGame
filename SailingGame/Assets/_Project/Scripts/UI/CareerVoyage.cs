@@ -133,6 +133,11 @@ namespace SailingGame.UI
 
         /// <summary>The way back is told this far from the terrain's edge, m.</summary>
         const float WarnFrom = 500f;
+        /// <summary>A port is called at from within this of its anchorage, m.</summary>
+        const float CallFrom = 500f;
+        int harbour = -1;
+        string harbourTold = "";
+        Label call;
         /// <summary>A lost ship is looked at this long before the map, s; the pad's △ is held this long.</summary>
         const float LostFor = 6f, HoldFor = 0.6f;
 
@@ -187,6 +192,7 @@ namespace SailingGame.UI
             box.Show(false);
             tip.Show(false);
             warning.Show(false);
+            call.Show(false);
         }
 
         void Awake() => SceneZero.Moved += Carry;
@@ -204,6 +210,7 @@ namespace SailingGame.UI
             box?.RemoveFromHierarchy();
             tip?.RemoveFromHierarchy();
             warning?.RemoveFromHierarchy();
+            call?.RemoveFromHierarchy();
             if (instance == this) instance = null;
         }
 
@@ -224,7 +231,11 @@ namespace SailingGame.UI
         /// <summary>From the rim of the terrain, m.</summary>
         float ToEdge => half - OffMiddle(ship.transform.position.x, ship.transform.position.z);
 
-        static bool WindowOver => GameMenu.IsOpen || SettingsWindow.IsOpen || StatsWindow.IsOpen || WeatherOverlay.Typing;
+        /// <summary>The quests' window may open here; by itself — only with no enemy about.</summary>
+        internal static bool QuestsFit(bool byItself) => instance != null && !CareerScreen.IsOpen && instance.ship != null && instance.ship.Fighting && instance.frames >= 3 &&
+            !BattleManager.Loading && !BattleSession.Loading && !VoyageRoute.Playing && !WindowOver && !(byItself && instance.Fight);
+
+        static bool WindowOver => GameMenu.IsOpen || SettingsWindow.IsOpen || StatsWindow.IsOpen || QuestWindow.IsOpen || WeatherOverlay.Typing;
 
         void Update()
         {
@@ -247,12 +258,29 @@ namespace SailingGame.UI
             if (!ship.Fighting) { if ((lost += Time.deltaTime) > LostFor) ToMap("Корабель втрачено біля острова. На мапі він знову цілий."); return; }
             if (ToEdge <= 0f) { ToMap(""); return; }
             if (WindowOver || Fight) { held = 0f; return; }
+            LookForPort();
             var kb = Keyboard.current;
+            if (harbour >= 0 && kb != null && kb.pKey.wasPressedThisFrame && !CheckList.Typing) { CareerScreen.CallAt(harbour); return; }
             var mouse = Mouse.current;
             var pad = PadInput.UsingPad && !PadNav.Active ? PadInput.Pad : null;
             held = pad != null && pad.buttonNorth.isPressed ? held + Time.unscaledDeltaTime : 0f;
             if (held >= HoldFor || (kb != null && kb.nKey.wasPressedThisFrame) ||
                 (mouse != null && !PadInput.UsingPad && mouse.leftButton.wasPressedThisFrame && Blocks(mouse.position.ReadValue()))) ToMap("");
+        }
+
+        void LookForPort()
+        {
+            var ports = career.world.ports;
+            int best = -1;
+            double near = CallFrom * CallFrom;
+            for (int i = 0; i < ports.Count; i++)
+            {
+                double dx = ports[i].site.anchorX - career.x, dz = ports[i].site.anchorZ - career.z, off = dx * dx + dz * dz;
+                if (off < near) { near = off; best = i; }
+            }
+            if (best == harbour) return;
+            harbour = best;
+            harbourTold = best < 0 ? "" : $"Порт {ports[best].name}  (P)";
         }
 
         Vector3 Bow
@@ -312,17 +340,26 @@ namespace SailingGame.UI
                 label = Ui.Text(tip, 14, false, TextAnchor.MiddleCenter);
                 warning = Ui.Text(HudRoot.Layer(HudLayer.Center), 24, true, TextAnchor.MiddleCenter);
                 warning.Shadow(2f, new Color(0f, 0f, 0f, 0.8f));
+                call = Ui.Text(HudRoot.Layer(HudLayer.Center), 22, false, TextAnchor.MiddleCenter);
+                call.Shadow(2f, new Color(0f, 0f, 0f, 0.8f));
             }
             bool shown = career != null && ship != null && !BattleManager.Loading && !BattleSession.Loading && !WindowOver;
             box.Show(shown);
             float edge = shown ? ToEdge : WarnFrom;
             warning.Show(edge < WarnFrom);
+            call.Show(shown && harbour >= 0 && !Fight);
             if (!shown) { button = Rect.zero; tip.Show(false); return; }
             // a small icon under the minimap's right corner; the minimap hidden (M) — in the screen's; what it does — told under the mouse
             float u = Mathf.Max(1f, Screen.height / 1080f), size = Mathf.Round(26f * u), inset = Mathf.Round(4f * u);
             var map = BattleMinimap.ScreenRect;
             button = map.width > 0f ? new Rect(map.xMax + 3f - size, map.yMax + 8f, size, size) : new Rect(Screen.width - 12f - size, 12f, size, size);
             bool can = !Fight, pad = PadInput.UsingPad;
+            if (harbour >= 0 && can)
+            {
+                call.Size(Mathf.RoundToInt(22f * u));
+                call.Place(0f, Mathf.Round(Screen.height * 0.16f + 40f * u), Screen.width, Mathf.Round(34f * u));
+                call.Set(harbourTold, UiTheme.Text);
+            }
             var mouse = Mouse.current;
             bool over = mouse != null && !pad && Blocks(mouse.position.ReadValue());
             box.Place(button);

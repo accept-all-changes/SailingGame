@@ -81,6 +81,7 @@ namespace SailingGame.Career.Quests
                 stakes[s.id] = s;
                 places.Add(s.id + "." + s.at);
                 foreach (string m in s.moving) asked.Add(("stakes", s.id + "." + m, false));
+                foreach (string t in s.told) asked.Add(("stakes", s.id + "." + t.Split(' ')[0], false));
             }
 
             always = Array.ConvertAll(def.always, h => Of("always", h));

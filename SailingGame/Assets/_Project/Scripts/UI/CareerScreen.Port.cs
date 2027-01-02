@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using SailingGame.Career;
 using SailingGame.Career.Quests;
 using SailingGame.MapGen;
@@ -19,15 +20,28 @@ namespace SailingGame.UI
 
         bool portOpen;
         int port = -1;
+        /// <summary>The port called at from the sea, to be opened as the map is ready; −1: none. Closed, it leads back to sailing.</summary>
+        int calling = -1;
+        bool fromSea;
+
+        /// <summary>From sailing up close into a port near by.</summary>
+        internal static void CallAt(int port)
+        {
+            CareerVoyage.ToMap("");
+            if (IsOpen) instance.calling = port;
+        }
         VisualElement portBox, portShade;
         readonly List<(Label label, Func<(string text, Color color)> say)> portTexts = new List<(Label, Func<(string, Color)>)>();
 
         /// <summary>Nothing lies over the map.</summary>
-        bool Clear => !menuOpen && !portOpen;
+        bool Clear => !menuOpen && !portOpen && !QuestWindow.IsOpen;
+        bool PortUp => portOpen && !QuestWindow.IsOpen;
 
         void OpenPort()
         {
-            port = map.PortHere;
+            fromSea = calling >= 0;
+            port = fromSea ? calling : map.PortHere;
+            calling = -1;
             if (port < 0) return;
             portOpen = true;
             RefreshPort();
@@ -38,6 +52,8 @@ namespace SailingGame.UI
             if (!portOpen) return;
             portOpen = false;
             map.Save();
+            if (fromSea) ToIsland();
+            fromSea = false;
         }
 
         void RefreshPort()
@@ -104,19 +120,29 @@ namespace SailingGame.UI
                 void Trade(float at, string text, Func<bool> can, Action act)
                 {
                     var b = Button(x + at, y + row, 72f, text, UiTheme.Text, () => { act(); RefreshPort(); });
-                    b.shown = () => portOpen && can();
+                    b.shown = () => PortUp && can();
                 }
             }
 
-            Text(28f, row + 16f, 900f, 19, () => ("Справи: доручень поки немає", UiTheme.Muted));
+            var quests = Button(x + 28f, y + row + 10f, 340f, "", UiTheme.Text, () => QuestWindow.Open());
+            quests.shown = () => PortUp;
+            quests.text = () =>
+            {
+                var task = CareerQuests.Offers(C(), port);
+                int n = 0;
+                if (task.Status == TaskStatus.RanToCompletion) foreach (var o in task.Result) if (CareerQuests.Fresh(C(), o)) n++;
+                return !task.IsCompleted ? "Питаємо про доручення…" : n > 0 ? $"Доручення порту: {n}  (J)" : "Доручень немає  (J)";
+            };
             Text(28f, PortHigh - 62f, 420f, 19, () => ($"День {C().Day}, {Mathf.FloorToInt((float)C().Hour):00}:{Mathf.FloorToInt((float)(C().Hour % 1.0) * 60f):00}", UiTheme.Muted));
             Button(x + PortWide - 496f, y + PortHigh - 76f, 220f, "Стояти добу", UiTheme.Text, () =>
             {
                 C().time += 1.0;
                 CareerQuests.Look(C());
                 RefreshPort();
-            }).shown = () => portOpen;
-            Button(x + PortWide - 264f, y + PortHigh - 76f, 236f, "На мапу  (Esc)", UiTheme.Text, ClosePort).shown = () => portOpen;
+            }).shown = () => PortUp;
+            var leave = Button(x + PortWide - 264f, y + PortHigh - 76f, 236f, "", UiTheme.Text, ClosePort);
+            leave.shown = () => PortUp;
+            leave.text = () => fromSea ? "У плавання  (Esc)" : "На мапу  (Esc)";
             ShowPort();
             RefreshPort();
 
@@ -134,8 +160,8 @@ namespace SailingGame.UI
 
         void ShowPort()
         {
-            portShade.Show(portOpen);
-            portBox.Show(portOpen);
+            portShade.Show(PortUp);
+            portBox.Show(PortUp);
         }
 
         static string PortSize(Port p) => p.role switch { 3 => "Великий порт", 2 => "Середній порт", 1 => "Малий порт", _ => "Порт" };

@@ -114,7 +114,7 @@ namespace SailingGame.UI
             if (kb != null && kb.f11Key.wasPressedThisFrame)
             {
                 if (IsOpen) Close();
-                else if ((!MainMenu.Wanted || CareerScreen.OnMap) && !QuickStart.Busy && !ShipSelectWindow.IsOpen && !SettingsWindow.IsOpen && !StatsWindow.IsOpen &&
+                else if ((!MainMenu.Wanted || CareerScreen.OnMap) && !QuickStart.Busy && !ShipSelectWindow.IsOpen && !SettingsWindow.IsOpen && !StatsWindow.IsOpen && !QuestWindow.IsOpen &&
                          !BattleSummaryWindow.IsOpen && !ReplayPlayer.ListOpen)
                     Open();
             }

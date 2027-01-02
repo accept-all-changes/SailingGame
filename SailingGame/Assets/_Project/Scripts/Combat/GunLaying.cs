@@ -502,7 +502,7 @@ namespace SailingGame.Combat
             var mouse = Mouse.current;
             if (mouse == null) { HideCursor(false); DeckLock(false); return; }
             Vector2 pos = mouse.position.ReadValue();
-            bool windows = SailingGame.UI.StatsWindow.IsOpen || SailingGame.UI.ShipSelectWindow.IsOpen;
+            bool windows = SailingGame.UI.StatsWindow.IsOpen || SailingGame.UI.QuestWindow.IsOpen || SailingGame.UI.ShipSelectWindow.IsOpen;
             // The pad (#155, M10.9): the right stick moves the point as the mouse would (L2 held: the camera looks, the point
             // stays), L2 + D-pad up / down — the height, R3 — pin / unpin, R2 — one gun (held: one after another)
             var gp = SailingGame.Core.PadInput.AimPad ? SailingGame.Core.PadInput.Pad : null;

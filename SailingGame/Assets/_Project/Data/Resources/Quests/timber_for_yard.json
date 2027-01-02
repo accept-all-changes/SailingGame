@@ -1,13 +1,14 @@
 {
   "id": "timber_for_yard",
   "title": "Деревина для верфі",
+  "text": "Верф чекає на ліс для ремонту двох кораблів. Його треба взяти в іншому порту й привезти.",
   "roles": [
-    { "id": "yard",    "kind": "port", "where": ["yard", "needs timber"] },
-    { "id": "source",  "kind": "port", "where": ["sells timber", "km yard 20..60"] },
-    { "id": "halfway", "kind": "port", "where": ["km yard 5..40", "km source 5..40"] },
+    { "id": "yard",    "kind": "port", "name": "Верф", "where": ["yard", "needs timber"] },
+    { "id": "source",  "kind": "port", "name": "Ліс", "where": ["sells timber", "km yard 20..60"] },
+    { "id": "halfway", "kind": "port", "name": "Порт дорогою", "where": ["km yard 5..40", "km source 5..40"] },
     { "id": "runner",  "kind": "ship", "where": ["hired", "fast"] }
   ],
-  "stakes": [ { "id": "timber", "kind": "cargo", "good": "timber", "amount": 40, "at": "source", "moving": ["runner"] } ],
+  "stakes": [ { "id": "timber", "name": "Ліс", "told": ["source чекає на причалі", "aboard у трюмі", "runner на швидкому судні", "delivered доставлено", "lost втрачено"], "kind": "cargo", "good": "timber", "amount": 40, "at": "source", "moving": ["runner"] } ],
   "start": "loading",
   "always": [
     { "when": "ship.at runner yard", "if": ["timber.runner > 0"], "do": ["move timber all runner delivered"] },
@@ -21,7 +22,7 @@
         { "text": "Узяти все", "do": ["move timber 40 source aboard"], "to": "passage" },
         { "text": "15 відправити швидким судном, решту везти самому", "do": ["move timber 15 source runner", "move timber 25 source aboard", "send runner yard"], "to": "passage" },
         { "text": "Узяти 15 і йти без нічого зайвого", "do": ["move timber 15 source aboard"], "to": "passage" } ] },
-    { "id": "passage",
+    { "id": "passage", "text": "Вези ліс до верфі.",
       "on": [
         { "when": "player.at yard", "do": ["move timber all aboard delivered"], "to": "yard" },
         { "when": "wind.against yard", "once": true, "to": "delayed" },
@@ -31,7 +32,7 @@
         { "text": "Лишитися на безпечному курсі", "to": "passage" },
         { "text": "Піти коротшим шляхом", "do": ["note short_way"], "to": "passage" },
         { "text": "Зайти дорогою й відправити частину вперед", "if": ["timber.aboard >= 15", "timber.runner = 0"], "to": "transfer" } ] },
-    { "id": "transfer",
+    { "id": "transfer", "text": "Зайди в порт дорогою й передай частину лісу швидкому судну.",
       "on": [
         { "when": "player.at halfway", "if": ["timber.aboard >= 15"], "do": ["move timber 15 aboard runner", "send runner yard"], "to": "passage" },
         { "when": "player.at yard", "do": ["move timber all aboard delivered"], "to": "yard" } ] },
@@ -42,10 +43,10 @@
         { "text": "Здати те, що є", "if": ["timber.delivered < 15"], "to": "end" } ] }
   ],
   "outcomes": [
-    { "id": "pay", "if": ["timber.delivered > 0"], "do": ["pay_each timber.delivered 3"] },
-    { "id": "both", "group": "yard", "if": ["timber.delivered >= 40"], "do": ["repair yard 2", "trust yard 2"] },
-    { "id": "one", "group": "yard", "if": ["timber.delivered 15..39"], "do": ["repair yard 1", "trust yard 1"] },
-    { "id": "scraps", "group": "yard", "if": ["timber.delivered 1..14"], "do": ["fact yard still_waits"] },
-    { "id": "none", "group": "yard", "if": ["timber.delivered = 0"], "do": ["trust yard -1"] }
+    { "id": "pay", "text": "Верф заплатила за доставлений ліс.", "if": ["timber.delivered > 0"], "do": ["pay_each timber.delivered 3"] },
+    { "id": "both", "text": "Лісу вистачило на обидва кораблі.", "group": "yard", "if": ["timber.delivered >= 40"], "do": ["repair yard 2", "trust yard 2"] },
+    { "id": "one", "text": "Лісу вистачило на один корабель.", "group": "yard", "if": ["timber.delivered 15..39"], "do": ["repair yard 1", "trust yard 1"] },
+    { "id": "scraps", "text": "Цього замало навіть для першого ремонту. Верф чекає далі.", "group": "yard", "if": ["timber.delivered 1..14"], "do": ["fact yard still_waits"] },
+    { "id": "none", "text": "Верф лишилася без лісу.", "group": "yard", "if": ["timber.delivered = 0"], "do": ["trust yard -1"] }
   ]
 }

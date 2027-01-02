@@ -93,6 +93,8 @@ namespace SailingGame.EditorTools
                 ("an unknown note", "old_drawing", "by_rock = 1", "by_rokc = 1", "search", "by_rokc"),
                 ("a hole in the outcomes", "timber_for_yard", "timber.delivered 1..14", "timber.delivered 1..3", "outcomes", "0 outcomes"),
                 ("outcomes one over another", "timber_for_yard", "timber.delivered 15..39", "timber.delivered 15..40", "outcomes", "2 outcomes"),
+                ("a tally told of a mistyped place", "timber_for_yard", "delivered доставлено", "delivred доставлено", "stakes", "timber.delivred"),
+                ("a situation the journal is silent of", "timber_for_yard", "\"text\": \"Вези ліс до верфі.\",", "", "passage", "no text"),
                 ("a cargo of nothing known", "timber_for_yard", "\"good\": \"timber\"", "\"good\": \"tinber\"", "stakes", "no good to carry"),
                 ("a port that sells nothing known", "timber_for_yard", "sells timber", "sells tinber", "roles, source", "no good to carry"),
                 ("a cargo that comes by itself", "timber_for_yard", "\"move timber 15 aboard runner\", \"send", "\"move timber 1 runner aboard\", \"send", "transfer", "by a choice only"),
@@ -238,6 +240,8 @@ namespace SailingGame.EditorTools
             CareerQuests.Look(career);
             Is(career.quests[1].over && career.quests[1].outcomes.Contains("nothing"), "and is given up");
 
+            Offered(career);
+
             string path = CareerSaves.PathOf(1);
             CareerSaves.Close();
             string text = File.ReadAllText(path);
@@ -246,6 +250,43 @@ namespace SailingGame.EditorTools
             Is(CareerSaves.Continue(1) && CareerSaves.Current.quests != null && CareerSaves.Current.quests.Count == 0, "a save from before the quests");
             Traded();
             Laden();
+        }
+
+        /// <summary>What ports offer: from that very port, the same when asked again, gone once taken; the news of a choice, and one given up alone.</summary>
+        static void Offered(CareerState career)
+        {
+            int ports = Math.Min(12, career.world.ports.Count), had = 0;
+            var slow = Stopwatch.StartNew();
+            long worst = 0;
+            CareerQuests.Offer one = null, two = null;
+            for (int p = 0; p < ports; p++)
+            {
+                slow.Restart();
+                var all = CareerQuests.Offers(career, p).Result;
+                worst = Math.Max(worst, slow.ElapsedMilliseconds);
+                foreach (var o in all)
+                {
+                    if (o.parts == null) continue;
+                    had++;
+                    if (o.parts[0].index != p) Is(false, $"port {p} offers what port {o.parts[0].index} has");
+                    if (one == null) one = o; else two ??= o;
+                }
+            }
+            Is(one != null && two != null, $"{had} of {ports} ports offer something, the slowest in {worst} ms");
+            if (one == null || two == null) return;
+            var again = CareerQuests.Offers(career, one.parts[0].index).Result;
+            Is(Array.Exists(again, o => o.parts != null && o.parts.Select(p => p.index).SequenceEqual(one.parts.Select(p => p.index))), "the same when asked again");
+            Is(CareerQuests.Fresh(career, one), "it may be taken");
+            var a = CareerQuests.Begin(career, one);
+            var b = CareerQuests.Begin(career, two);
+            Is(!CareerQuests.Fresh(career, one) && CareerQuests.Asks(a) && a.number != b.number, "taken: not offered again, and asks at once");
+            CareerQuests.TakeNews(career);
+            CareerQuests.Choose(career, a, QuestRunner.Options(a)[1]);
+            Is(!CareerQuests.Asks(a) && CareerQuests.TakeNews(career) == null, "under way: nothing to tell");
+            To(career, a.Part("coast"), Math.Floor(career.time) + 1.5);
+            Is(CareerQuests.Asks(a) && CareerQuests.TakeNews(career) == a && CareerQuests.TakeNews(career) == null, "a choice is told of once");
+            CareerQuests.Quit(career, a);
+            Is(a.over && !b.over && CareerQuests.TakeNews(career) == a, "one is given up, the other goes on");
         }
 
         /// <summary>Bought, sold, run out of, made good with time, and kept in a save.</summary>

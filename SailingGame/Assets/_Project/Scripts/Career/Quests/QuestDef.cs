@@ -12,7 +12,8 @@ namespace SailingGame.Career.Quests
     [Serializable]
     public sealed class QuestDef
     {
-        public string id = "", title = "";
+        /// <summary>text: what the player is told before taking it.</summary>
+        public string id = "", title = "", text = "";
         public QuestRole[] roles = new QuestRole[0];
         public QuestStake[] stakes = new QuestStake[0];
         /// <summary>The first situation.</summary>
@@ -53,7 +54,8 @@ namespace SailingGame.Career.Quests
     [Serializable]
     public sealed class QuestRole
     {
-        public string id = "", kind = "";
+        /// <summary>name: what the place is to the player ("Замовник"); empty — the journal does not tell of it.</summary>
+        public string id = "", kind = "", name = "";
         /// <summary>The quest goes without it where the world has none ("has" tells).</summary>
         public bool optional;
         public string[] where = new string[0];
@@ -65,12 +67,14 @@ namespace SailingGame.Career.Quests
     {
         /// <summary>kind "cargo": tons of a <see cref="good"/> (CareerGoods); what is "aboard" lies in the player's hold and may be thrown
         /// over at any time.</summary>
-        public string id = "", kind = "", good = "";
+        public string id = "", name = "", kind = "", good = "";
         public int amount;
         /// <summary>Where it is at first.</summary>
         public string at = "";
         /// <summary>Places that are a way: the quest does not end while anything is there.</summary>
         public string[] moving = new string[0];
+        /// <summary>The places the journal tells of, each with its words: "delivered доставлено".</summary>
+        public string[] told = new string[0];
     }
 
     [Serializable]
@@ -104,7 +108,7 @@ namespace SailingGame.Career.Quests
     [Serializable]
     public sealed class QuestOutcome
     {
-        public string id = "", group = "";
+        public string id = "", group = "", text = "";
         public string[] @if = new string[0], @do = new string[0];
     }
 }

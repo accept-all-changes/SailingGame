@@ -81,14 +81,14 @@ namespace SailingGame.UI
             var kb = Keyboard.current;
             if (kb == null) return;
             int by = (kb.equalsKey.wasPressedThisFrame ? 1 : 0) - (kb.minusKey.wasPressedThisFrame ? 1 : 0);
-            if (by == 0 || GameMenu.IsOpen || SettingsWindow.IsOpen || ShipSelectWindow.IsOpen || StatsWindow.IsOpen || BattleSummaryWindow.IsOpen ||
+            if (by == 0 || GameMenu.IsOpen || SettingsWindow.IsOpen || ShipSelectWindow.IsOpen || StatsWindow.IsOpen || QuestWindow.IsOpen || BattleSummaryWindow.IsOpen ||
                 CaptainBuilderWindow.IsOpen || SailingGame.AI.BattleManager.Loading || WeatherOverlay.Typing) return;
             Set(current + by);
         }
 
         void Tick()
         {
-            bool shown = current != Usual && !GameMenu.IsOpen && !ShipSelectWindow.IsOpen && !StatsWindow.IsOpen;
+            bool shown = current != Usual && !GameMenu.IsOpen && !ShipSelectWindow.IsOpen && !StatsWindow.IsOpen && !QuestWindow.IsOpen;
             Bottom = 0f;
             Buttons();
             if (label == null)
@@ -110,7 +110,7 @@ namespace SailingGame.UI
         /// <summary>The row under the minimap (in the screen's corner when it is hidden), left of the voyage's "to the map".</summary>
         void Buttons()
         {
-            bool shown = !GameMenu.IsOpen && !SettingsWindow.IsOpen && !ShipSelectWindow.IsOpen && !StatsWindow.IsOpen && !BattleSummaryWindow.IsOpen &&
+            bool shown = !GameMenu.IsOpen && !SettingsWindow.IsOpen && !ShipSelectWindow.IsOpen && !StatsWindow.IsOpen && !QuestWindow.IsOpen && !BattleSummaryWindow.IsOpen &&
                          !SailingGame.AI.BattleManager.Loading && !BattleSession.Loading;
             if (row == null && shown) Make();
             if (row == null) return;

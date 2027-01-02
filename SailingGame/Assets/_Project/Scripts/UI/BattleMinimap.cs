@@ -94,7 +94,7 @@ namespace SailingGame.UI
         }
 
         // Shown under the settings opened from the battle's menu (#190, the user): its size slider is seen at work
-        bool WindowOver => ShipSelectWindow.IsOpen || StatsWindow.IsOpen || (GameMenu.IsOpen && !SettingsWindow.IsOpen);
+        bool WindowOver => ShipSelectWindow.IsOpen || StatsWindow.IsOpen || QuestWindow.IsOpen || (GameMenu.IsOpen && !SettingsWindow.IsOpen);
 
         void Update()
         {

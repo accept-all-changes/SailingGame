@@ -1,14 +1,15 @@
 {
   "id": "disputed_convoy",
   "title": "Конвой через спірний прохід",
+  "text": "Чотири купці шукають, хто проведе їх через чужу протоку. Платять за кожне судно, що дійде.",
   "roles": [
-    { "id": "from",   "kind": "port" },
-    { "id": "strait", "kind": "strait", "where": ["open", "foreign from", "km from 5..80"] },
-    { "id": "to",     "kind": "port", "where": ["beyond strait from", "km strait 5..80"] },
+    { "id": "from",   "kind": "port", "name": "Збір" },
+    { "id": "strait", "kind": "strait", "name": "Протока", "where": ["open", "foreign from", "km from 5..80"] },
+    { "id": "to",     "kind": "port", "name": "Призначення", "where": ["beyond strait from", "km strait 5..80"] },
     { "id": "convoy", "kind": "ships", "where": ["count 4", "merchant"] },
     { "id": "escort", "kind": "ship", "where": ["faction from", "warship"] }
   ],
-  "stakes": [ { "id": "convoy", "kind": "ships", "amount": 4, "at": "with", "moving": ["guarded"] } ],
+  "stakes": [ { "id": "convoy", "name": "Купці", "told": ["with з тобою", "behind відстали й чекають", "guarded ідуть з ескортом", "delivered дійшли", "lost втрачено"], "kind": "ships", "amount": 4, "at": "with", "moving": ["guarded"] } ],
   "start": "gather",
   "always": [
     { "when": "group.at convoy.guarded to", "if": ["convoy.guarded > 0"], "do": ["move convoy all guarded delivered"] },
@@ -24,11 +25,11 @@
         { "text": "Дочекатися ескорту", "to": "wait" },
         { "text": "Іти в обхід", "do": ["note detour"], "to": "sail" },
         { "text": "Поставити поруч судна однакової швидкості й рушати", "do": ["note even_speed"], "to": "sail" } ] },
-    { "id": "wait",
+    { "id": "wait", "text": "Чекаємо на ескорт.",
       "on": [
         { "when": "ship.at escort from", "do": ["note escorted"], "to": "sail" },
         { "when": "days 5", "to": "sail" } ] },
-    { "id": "sail",
+    { "id": "sail", "text": "Веди конвой до порту призначення.",
       "on": [
         { "when": "player.at to", "do": ["move convoy all with delivered"], "to": "harbour" },
         { "when": "group.slow convoy.with", "once": true, "if": ["convoy.with >= 2"], "do": ["move convoy 1 with behind"], "to": "lag" },
@@ -42,7 +43,7 @@
       "options": [
         { "text": "Іти в обхід", "do": ["note detour"], "to": "sail" },
         { "text": "Чекати осторонь", "to": "hold" } ] },
-    { "id": "hold",
+    { "id": "hold", "text": "Чекаємо, поки прохід відкриють.",
       "on": [
         { "when": "strait.open strait", "to": "sail" },
         { "when": "days 3", "do": ["note detour"], "to": "sail" } ] },
@@ -50,17 +51,17 @@
       "options": [
         { "text": "Повернутися по відсталих", "if": ["convoy.behind > 0"], "to": "back" },
         { "text": "Лишитися з тими, хто дійшов", "to": "end" } ] },
-    { "id": "back",
+    { "id": "back", "text": "Знайди відсталих і приведи їх.",
       "on": [
         { "when": "player.meets convoy.behind", "if": ["convoy.behind > 0"], "do": ["move convoy all behind with"], "to": "sail" },
         { "when": "player.at to", "to": "end" },
         { "when": "days 6", "to": "end" } ] }
   ],
   "outcomes": [
-    { "id": "pay", "if": ["convoy.delivered > 0"], "do": ["pay_each convoy.delivered 50"] },
-    { "id": "whole", "group": "service", "if": ["convoy.delivered = 4"], "do": ["trust from 2"] },
-    { "id": "part", "group": "service", "if": ["convoy.delivered 1..3"], "do": ["trust from 1"] },
-    { "id": "none", "group": "service", "if": ["convoy.delivered = 0"], "do": ["trust from -2"] },
-    { "id": "left", "if": ["convoy.behind > 0"], "do": ["offer ships_after_squall convoy.behind"] }
+    { "id": "pay", "text": "Купці заплатили за кожне судно, що дійшло.", "if": ["convoy.delivered > 0"], "do": ["pay_each convoy.delivered 50"] },
+    { "id": "whole", "text": "Конвой дійшов цілим.", "group": "service", "if": ["convoy.delivered = 4"], "do": ["trust from 2"] },
+    { "id": "part", "text": "Дійшла лише частина конвою.", "group": "service", "if": ["convoy.delivered 1..3"], "do": ["trust from 1"] },
+    { "id": "none", "text": "Жодне судно не дійшло.", "group": "service", "if": ["convoy.delivered = 0"], "do": ["trust from -2"] },
+    { "id": "left", "text": "Хтось із купців досі чекає на допомогу.", "if": ["convoy.behind > 0"], "do": ["offer ships_after_squall convoy.behind"] }
   ]
 }

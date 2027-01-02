@@ -32,9 +32,9 @@ namespace SailingGame.UI
 
         static Rect CornerButton => new Rect(12f, 10f, 36f, 36f);
 
-        static bool OtherOpen => ShipSelectWindow.IsOpen || StatsWindow.IsOpen || BattleSummaryWindow.IsOpen || ReplayPlayer.ListOpen ||
+        static bool OtherOpen => QuestWindow.Blocks || ShipSelectWindow.IsOpen || StatsWindow.IsOpen || BattleSummaryWindow.IsOpen || ReplayPlayer.ListOpen ||
                                  SnapshotEditor.Busy;
-        static bool MenuVisible => !ShipSelectWindow.IsOpen && !StatsWindow.IsOpen && !SettingsWindow.IsOpen &&
+        static bool MenuVisible => !ShipSelectWindow.IsOpen && !StatsWindow.IsOpen && !QuestWindow.IsOpen && !SettingsWindow.IsOpen &&
                                    !ReplayPlayer.ListOpen && !MainMenu.IsOpen && !WeatherOverlay.IsOpen;
         static bool ShowsGlass() => IsOpen && MenuVisible;
 

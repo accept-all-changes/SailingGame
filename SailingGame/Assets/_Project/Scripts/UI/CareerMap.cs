@@ -947,6 +947,15 @@ namespace SailingGame.UI
         public void SetSpeed(int which) => speed = which;
         public void Follow() => following = true;
 
+        /// <summary>A place of the world in the middle, near enough to read its name.</summary>
+        public void Show(float x, float z)
+        {
+            following = false;
+            zoom = zoomTo = Mathf.Clamp(StartZoom * 2f, zoom, MaxZoom);
+            cx = x;
+            cz = z;
+        }
+
         public void Save() => NotSaved = !CareerSaves.Save();
 
         /// <summary>The port she lies in, its index in the world; −1: none.</summary>

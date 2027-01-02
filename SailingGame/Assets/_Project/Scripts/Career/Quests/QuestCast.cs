@@ -15,8 +15,9 @@ namespace SailingGame.Career.Quests
         /// <summary>Round a port's anchorage, off an island's coast, m.</summary>
         const float PortReach = 1000f, Offshore = 1000f;
 
+        /// <param name="first">who plays the first role, its index in the world; −1: anyone</param>
         /// <summary>Null: the world has nobody for <paramref name="missing"/>, the farthest role looked for.</summary>
-        public static List<QuestPart> Find(Quest quest, QuestSea sea, int seed, out string missing)
+        public static List<QuestPart> Find(Quest quest, QuestSea sea, int seed, out string missing, int first = -1)
         {
             var world = sea.world;
             var parts = new List<QuestPart>();
@@ -37,8 +38,9 @@ namespace SailingGame.Career.Quests
                 int n = role.kind switch { "port" => world.ports.Count, "island" => world.islands.Count, "strait" => world.straits.Count, "bay" => 0, _ => 1 };
                 // from a random one on, by a step that comes to each of them once
                 int at = n > 0 ? (int)(Roll() % (uint)n) : 0, step = n > 1 ? 1 + (int)(Roll() % (uint)(n - 1)) : 1;
+                if (k == 0 && first >= 0) { at = first; n = 1; }
                 while (n > 1 && Common(step, n) > 1) step = step % (n - 1) + 1;
-                for (int i = 0; i < n; i++, at = (at + step) % n)
+                for (int i = 0; i < n; i++, at = n > 1 ? (at + step) % n : at)
                 {
                     var p = Part(role, at);
                     if (parts.Exists(o => o.kind == p.kind && o.index == p.index && p.index >= 0) || !Good(role, p)) continue;
