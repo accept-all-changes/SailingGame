@@ -890,7 +890,9 @@ namespace SailingGame.Ship
             capacity = holdArea * (hull.deckY - hull.keelY);
             // Same waterplane as ShipBuoyancy: what the deck can take before it goes under
             float waterplane = 0.72f * length * Mathf.Max(beam, 1f);
-            reserveVolume = waterplane * Mathf.Max(hull.deckY - hull.waterlineY, 0.2f);
+            void Reserve() => reserveVolume = waterplane * Mathf.Max(hull.deckY - hull.waterlineY, 0.2f);
+            hull.Loaded += Reserve;
+            Reserve();
             waterCg = new Vector3(hull.centerX, hull.keelY, (hull.zMin + hull.zMax) * 0.5f);
             perfKey = $"{name} water m3";
             // Full crew and hull from the first frame: Start comes a frame late for a ship spawned mid-frame (the ship

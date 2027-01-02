@@ -393,7 +393,7 @@ namespace SailingGame.EditorTools
                 {
                     title = p.title, note = p.note, shipClass = p.name, nation = ship.GetComponent<ShipTeam>().nation,
                     guns = c.cannons.Length, crew = d.crewMax, polar = helm.polar,
-                    draft = hull.Draft, safeDepth = ShipCollisions.SafeDepth(hull), mastTop = SailingGame.Combat.GunLaying.MastTop(hull),
+                    draft = hull.Draft, safeDepth = ShipCollisions.SafeDepth(hull), portHeight = c.LowestPort(hull), mastTop = SailingGame.Combat.GunLaying.MastTop(hull),
                     classSpeed = helm.AsleepPolarSpeed(90f, 10f) /
                         (helm.polar.TargetSpeed(90f, 10f) * SailingGame.Core.CombatTune.Get(SailingGame.Core.Knob.Speed)),
                 };

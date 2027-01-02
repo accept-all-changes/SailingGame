@@ -1364,6 +1364,14 @@ namespace SailingGame.Combat
         /// <summary>The gun's port is under the sea (for about a second): it cannot fire.</summary>
         /// <summary>Guns of a side whose ports are under water now (M5.3, M7.5).</summary>
         public int DrownedCount(Broadside side) => side == Broadside.Other ? 0 : loggedDrowned[(int)side];
+        /// <summary>From her waterline up to the lowest gun of her sides, m; for a ship that has not woken too.</summary>
+        public float LowestPort(ShipHull hull)
+        {
+            float low = float.MaxValue;
+            foreach (var g in cannons)
+                if (g.pivot != null && g.side != Broadside.Other) low = Mathf.Min(low, hull.transform.InverseTransformPoint(g.pivot.position).y - hull.waterlineY);
+            return low;
+        }
         public bool IsDrowned(int gun) => drowned != null && gun >= 0 && gun < drowned.Length && drowned[gun];
         /// <summary>Guns on a side that can fire now: whole, manned, ports above the sea.</summary>
         public int FirableCount(Broadside side) => side == Broadside.Other ? 0 : manned == null ? alive[(int)side] : firableCount[(int)side];
@@ -1794,7 +1802,7 @@ namespace SailingGame.Combat
                 {
                     float share = Mathf.Min(1f, heelKickBroadside / (float)Mathf.Max(1, GunsOnSide(c.side)));
                     // M8.9: × RealSea.HeelKick — her longer roll period turned the same kick into twice the heel
-                    float kick = heelKick * SailingGame.Core.RealSea.HeelKick;
+                    float kick = heelKick * SailingGame.Core.RealSea.HeelKick * (smokeHull != null ? smokeHull.LadenHeel : 1f);
                     body.AddTorque(Vector3.Cross(Vector3.up, back) * (kick * share * Mathf.Deg2Rad), ForceMode.VelocityChange);
                 }
             }

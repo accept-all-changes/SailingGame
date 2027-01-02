@@ -33,28 +33,42 @@ namespace SailingGame.Career
 
     /// <summary>
     /// The holds of the career's ships (MECHANICS.md M22.21): what goes in and out, and what it does to her draught and way on
-    /// the map. Up close she still sails empty (#414). A quest's lots are changed through <see cref="Quests.CareerQuests"/> only.
+    /// the map and up close (#414, ShipHull.Load). A quest's lots are changed through <see cref="Quests.CareerQuests"/> only.
     /// </summary>
     public static class CareerHold
     {
-        /// <summary>By ShipHull.shipClass: the tons her hold takes, by what she is for (guns, men and their stores fill a man-of-war),
-        /// and what a full hold does to her: so much deeper, m, and this share of her speed. A convention of the game, stronger than
-        /// in life (the user, 2027-01-02): a small ship feels her cargo by her draught and speed, a ship of the line by speed. Nobody
-        /// needs more than WorldPlan.Great with a cargo, so that a great port takes every ship.</summary>
-        static readonly Dictionary<string, (int tons, float deeper, float way)> Full = new Dictionary<string, (int, float, float)>
-        {
-            ["DutchShip"] = (350, 2.2f, 0.67f), ["Pinnace"] = (320, 2f, 0.69f), ["BonHommeRichard"] = (250, 1.2f, 0.73f),
-            ["HMSPandora"] = (125, 1.2f, 0.76f), ["AleksandrFrigate"] = (125, 1f, 0.76f), ["HMSAjax"] = (140, 1.2f, 0.76f),
-            ["HMSLeopard"] = (200, 1.1f, 0.77f), ["USSConstitution"] = (280, 0.6f, 0.78f),
-            ["Ingermanland"] = (230, 1f, 0.78f), ["HMSAgamemnon"] = (265, 1f, 0.78f), ["AdmiraalDeRuyter"] = (300, 1f, 0.78f),
-            ["HMSImplacable"] = (310, 0.6f, 0.79f), ["Bucentaure"] = (350, 1f, 0.79f),
-            ["HMSVictoryV2"] = (400, 0.55f, 0.8f), ["SantisimaTrinidad2"] = (550, 0f, 0.8f),
-        };
-        /// <summary>A ship lighter than she should be rises at least so much for a hold's weight, m.</summary>
-        const float Rises = 0.6f;
+        // One law for every ship, from her own measures (#414, the user): how high she rides empty and how deep full, and her hold is the
+        // tons of water between the two, less what her guns and men take up.
 
-        static (int tons, float deeper, float way) Of(string shipClass) =>
-            Full.TryGetValue(shipClass, out var f) ? f : (Mathf.RoundToInt(0.12f * ShipCard.TonsOf(shipClass)), 0.6f, 0.78f);
+        /// <summary>Empty she rides higher than she was built to by this share of her draught, from 0.5 m to 1 m.</summary>
+        const float Rises = 0.13f, LeastRise = 0.5f, MostRise = 1f;
+        /// <summary>Full she sinks under it by this share of the height of her lowest gun ports (the frigate Aleksandr's metre looked
+        /// right to the user)…</summary>
+        const float Sinks = 0.46f;
+        /// <summary>…and they stay at least so far over a calm sea, m.</summary>
+        public const float PortsDry = 0.5f;
+        /// <summary>Out of the hold, t: a gun with its carriage, shot and powder, and a man with his stores.</summary>
+        const float GunTakes = 2f, ManTakes = 0.3f;
+        /// <summary>What a full hold's share of her own weight takes of her speed: way = 1 / (1 + this × √share).</summary>
+        const float FullDrag = 0.75f;
+        /// <summary>A full hold, low in her, leaves this share of her heel: from the wind, the waves and her own guns.</summary>
+        const float FullHeels = 0.7f;
+
+        /// <summary>By ShipHull.shipClass, as reckoned from her card: so much over and under the waterline she was built to, m, and the
+        /// tons her hold takes.</summary>
+        static readonly Dictionary<string, (float rises, float sinks, int tons)> holds = new Dictionary<string, (float, float, int)>();
+
+        static (float rises, float sinks, int tons) Of(string shipClass)
+        {
+            if (holds.TryGetValue(shipClass, out var h)) return h;
+            var card = ShipCard.Find(shipClass);
+            if (card == null) return default;   // not remembered: the cards come with the scene
+            h.rises = Mathf.Clamp(Rises * card.draft, LeastRise, MostRise);
+            h.sinks = Mathf.Max(0f, Mathf.Min(Sinks * card.portHeight, card.portHeight - PortsDry));
+            float between = ShipCard.TonsOf(shipClass) * (h.rises + h.sinks) / card.draft;
+            h.tons = Mathf.Max(0, Mathf.RoundToInt((between - GunTakes * card.guns - ManTakes * card.crew) / 10f) * 10);
+            return holds[shipClass] = h;
+        }
 
         public static int Capacity(string shipClass) => Of(shipClass).tons;
 
@@ -114,21 +128,29 @@ namespace SailingGame.Career
         /// taken off here, and it will go under 0: she rises and is faster.</summary>
         public static float Weight(CareerShip ship) => Used(ship);
 
-        /// <summary>A weight, t, over her own or under 0, makes her sit so much deeper, m.</summary>
+        /// <summary>With a weight, t, over her own or under 0, she sits so much deeper than she was built to, m (under 0: higher).</summary>
         public static float Deeper(string shipClass, float weight)
         {
-            var full = Of(shipClass);
-            return full.tons > 0 ? weight / full.tons * (weight < 0f ? Mathf.Max(full.deeper, Rises) : full.deeper) : 0f;
+            var hold = Of(shipClass);
+            return hold.tons > 0 ? weight / hold.tons * (hold.rises + hold.sinks) - hold.rises : 0f;
         }
 
         /// <summary>And leaves her so much of her speed; over 1 when she is lighter.</summary>
         public static float Way(string shipClass, float weight)
         {
-            var full = Of(shipClass);
-            return full.tons > 0 ? Mathf.Pow(full.way, weight / full.tons) : 1f;
+            int tons = Capacity(shipClass);
+            float own = ShipCard.TonsOf(shipClass);
+            return tons > 0 && own > 0f ? Mathf.Pow(1f + FullDrag * Mathf.Sqrt(tons / own), -weight / tons) : 1f;
         }
 
         public static float Way(CareerShip ship) => Way(ship.shipClass, Weight(ship));
+
+        /// <summary>The share of her heel a weight, t, leaves her.</summary>
+        public static float Heels(string shipClass, float weight)
+        {
+            int tons = Capacity(shipClass);
+            return tons > 0 ? Mathf.Lerp(1f, FullHeels, weight / tons) : 1f;
+        }
 
         /// <summary>She grounds in less water, m, as she is laden (ShipCollisions.SafeDepth); 0 — not known.</summary>
         public static float SafeDepth(CareerShip ship)

@@ -77,6 +77,29 @@ namespace SailingGame.Ship
         public float Length => zMax - zMin;
         public float Draft => waterlineY - keelY;
 
+        // ------------------------------------------------------------------ her cargo (MECHANICS.md M22.21, #414)
+
+        float? builtWaterline;
+        /// <summary>Her weight over what she was built to float with, ×.</summary>
+        public float Heavy { get; private set; } = 1f;
+        /// <summary>What her cargo leaves of her speed, and of her heel from the wind, the waves and her guns, ×.</summary>
+        public float LadenWay { get; private set; } = 1f;
+        public float LadenHeel { get; private set; } = 1f;
+        /// <summary>She sits otherwise in the water: what was reckoned from her waterline is to be reckoned anew.</summary>
+        public event System.Action Loaded;
+
+        /// <summary>Laden: her waterline is so much higher up her side, m (under 0: lower), and her weight is that of the water she
+        /// takes the place of. Before she wakes or under way; afloat she settles to it by herself. Only the career calls it.</summary>
+        public void Load(float deeper, float way, float heel)
+        {
+            float built = builtWaterline ??= waterlineY;
+            waterlineY = built + deeper;
+            Heavy = Draft / (built - keelY);
+            LadenWay = way;
+            LadenHeel = heel;
+            Loaded?.Invoke();
+        }
+
         /// <summary>Conservative horizontal clearance from the spawn pivot, on any heading.</summary>
         internal float SpawnRadius
         {

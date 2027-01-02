@@ -42,6 +42,10 @@ namespace SailingGame.EditorTools
             ok = true;
             try
             {
+                // the ships' cards are in the game's scene; their holds are remembered from it
+                var scene = UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/_Project/Scenes/Game.unity", UnityEditor.SceneManagement.OpenSceneMode.Additive);
+                foreach (var e in UnityEngine.Object.FindAnyObjectByType<UI.ShipSelectWindow>(FindObjectsInactive.Include).ships) CareerHold.Capacity(e.shipClass);
+                UnityEditor.SceneManagement.EditorSceneManager.CloseScene(scene, true);
                 Files();
                 Broken();
                 for (int seed = 1; seed <= seeds; seed++)
@@ -310,6 +314,7 @@ namespace SailingGame.EditorTools
             int back = CareerMarket.Sell(c, from, good, 1);
             Is(back == 1 && c.money < 1500 - (bought - 1) * asks && CareerMarket.Stock(c, from, good) == stock - bought + 1, "sold back at a loss");
             CareerMarket.Buy(c, from, good, 1);
+            CareerHold.Unload(c.ActiveShip, good, 5);   // a full hold has no room
             CareerHold.Load(c.ActiveShip, good, 5, 77);
             int had = c.money, held = CareerHold.Count(c.ActiveShip, good), sold = CareerMarket.Sell(c, to, good, int.MaxValue);
             Is(sold > 0 && c.money == had + sold * CareerMarket.Pays(PortTrade.Needs, good) && c.money > 1500 && CareerHold.Count(c.ActiveShip, good, 77) == 5, $"{sold} t sold, {c.money} pesos now; a quest's cargo is not sold");
@@ -338,16 +343,38 @@ namespace SailingGame.EditorTools
                     int room = CareerHold.Capacity(e.shipClass);
                     CareerHold.Load(full, "iron", room);
                     float needs = CareerHold.SafeDepth(full), way = CareerHold.Way(full);
-                    // a great port takes her whatever she carries; lighter than she should be, she rises and is faster
-                    Is(room >= 125 && needs >= e.safeDepth && needs <= WorldPlan.Great + 0.01f && way >= 0.65f && way <= 0.81f
+                    // a great port takes her empty; lighter than she should be, she rises and is faster
+                    Is(room >= 60 && needs >= e.safeDepth && e.safeDepth + CareerHold.Deeper(e.shipClass, 0f) <= WorldPlan.Great && way >= 0.65f && way <= 0.81f
                         && CareerHold.Deeper(e.shipClass, -50f) < 0f && CareerHold.Way(e.shipClass, -50f) > 1f,
                         $"{e.shipClass}: {room} t, needs {needs:0.0} m full instead of {e.safeDepth:0.0}, {way:P0} of her speed; 50 t lighter {CareerHold.Deeper(e.shipClass, -50f):0.00} m, {CareerHold.Way(e.shipClass, -50f):P0}");
                 }
 
+            // up close: as deep as on the map, and her lowest guns over a calm sea (#414)
+            foreach (var model in Resources.LoadAll<UI.ShipModel>(UI.ShipModel.Folder))
+            {
+                var hull = model.player.GetComponent<SailingGame.Ship.ShipHull>();
+                float guns = model.player.GetComponent<SailingGame.Combat.ShipCannons>().LowestPort(hull);
+                var laden = new CareerShip { shipClass = hull.shipClass };
+                float empty = CareerHold.Deeper(hull.shipClass, 0f);
+                CareerHold.Load(laden, "iron", CareerHold.Capacity(hull.shipClass));
+                float deeper = CareerHold.Deeper(hull.shipClass, CareerHold.Weight(laden));
+                Is(guns - deeper >= CareerHold.PortsDry - 0.001f && empty <= -0.5f && empty >= -1f && deeper > 0.4f, $"{hull.shipClass}: {empty:0.00}..{deeper:0.00} m deeper, her lowest guns {guns - empty:0.00}..{guns - deeper:0.00} m over the water");
+                var made = UnityEngine.Object.Instantiate(model.player);
+                try
+                {
+                    var h = made.GetComponent<SailingGame.Ship.ShipHull>();
+                    UI.CareerVoyage.Lade(laden, h);
+                    UI.CareerVoyage.Lade(laden, h);   // not twice as deep
+                    Is(Mathf.Abs(SailingGame.Ship.ShipCollisions.SafeDepth(h) - CareerHold.SafeDepth(laden)) < 0.01f, $"{hull.shipClass}: grounds up close where she does on the map");
+                }
+                finally { UnityEngine.Object.DestroyImmediate(made); }
+            }
+
             var ship = career.ActiveShip;
             ship.shipClass = "DutchShip";
             ship.hold.Clear();
-            Is(CareerHold.Load(ship, "sugar", 310) && !CareerHold.Load(ship, "sugar", 41) && CareerHold.Used(ship) == 310, "no more than there is room for");
+            int most = CareerHold.Capacity("DutchShip"), own = most - 40;
+            Is(CareerHold.Load(ship, "sugar", own) && !CareerHold.Load(ship, "sugar", 41) && CareerHold.Used(ship) == own, "no more than there is room for");
             QuestPart Port(string role, int i)
             {
                 var p = career.world.ports[i];
@@ -377,14 +404,16 @@ namespace SailingGame.EditorTools
             Is(CareerQuests.Lose(career, two, "timber", 100) == 15 && two.Count("timber", "lost") == 15 && CareerHold.Count(ship, "timber", two.number) == 0, "thrown over");
             var second = new CareerShip { shipClass = "HMSPandora" };
             career.ships.Add(second);
-            Is(CareerHold.Shift(ship, second, "timber", 30, one.number) == 30 && CareerHold.Shift(ship, second, "sugar", 999) == 95 && CareerHold.Free(second) == 0, "shifted as much as has room");
+            int iron = CareerHold.Capacity("HMSPandora") - 75;   // so much room is left
+            CareerHold.Load(second, "iron", iron);
+            Is(CareerHold.Shift(ship, second, "timber", 30, one.number) == 30 && CareerHold.Shift(ship, second, "sugar", 999) == 45 && CareerHold.Free(second) == 0, "shifted as much as has room");
             To(career, one.Part("yard"), 1.0);
             int purse = career.money;
             Is(one.at == "yard" && one.Count("timber", "delivered") == 40 && CareerHold.Count(ship, "timber", one.number) + CareerHold.Count(second, "timber", one.number) == 0, "delivered from both ships");
             Is(CareerQuests.Choose(career, one, QuestRunner.Options(one)[0]) && one.over && career.money == purse + 120, "and paid for, once");
             CareerQuests.Look(career);
             Is(career.money == purse + 120, "only once");
-            Is(CareerHold.Used(ship) == 195 && CareerHold.Used(second) == 95, "the player's own is where it was");
+            Is(CareerHold.Used(ship) == own - 20 - 45 && CareerHold.Used(second) == iron + 45, "the player's own is where it was");
             UnityEditor.SceneManagement.EditorSceneManager.CloseScene(scene, true);
         }
 

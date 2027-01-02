@@ -58,12 +58,17 @@ namespace SailingGame.UI
             if (!Kept) return false;
             var v = instance;
             var at = v.ship.transform.position;
-            float x = v.PlaceX, z = v.PlaceZ;
-            if (new Vector2(x - at.x, z - at.z).sqrMagnitude > Moved * Moved)
+            float x = v.PlaceX, z = v.PlaceZ, draft = v.hull.Draft;
+            v.Weigh();
+            float deeper = v.hull.Draft - draft;
+            // laden in a port, she may not float any more where she lay
+            bool shoal = deeper > 0.01f && IslandMap.Instance.GroundAt(at, out float ground) && -ground < ShipCollisions.SafeDepth(v.hull);
+            if (shoal || new Vector2(x - at.x, z - at.z).sqrMagnitude > Moved * Moved)
             {
                 if (!IslandMap.Instance.SeaSpot(ref x, ref z, v.hull.Draft)) return false;
                 v.Put(x, z);
             }
+            else if (deeper != 0f) v.ship.transform.position = at + Vector3.down * deeper;
             v.career.atIsland = true;
             v.held = 0f;
             v.routed = false;   // a route of its own
@@ -74,6 +79,24 @@ namespace SailingGame.UI
                 v.weatherAt = v.career.time;
             }
             return true;
+        }
+
+        /// <summary>What she carries, on her hull (MECHANICS.md M22.21, #414): her draught, weight, way and heel.</summary>
+        public static void Lade(CareerShip of, ShipHull hull)
+        {
+            float weight = CareerHold.Weight(of);
+            hull.Load(CareerHold.Deeper(of.shipClass, weight), CareerHold.Way(of), CareerHold.Heels(of.shipClass, weight));
+            Debug.Log(FormattableString.Invariant($"[Career] {of.shipClass} with {weight:F0} t aboard draws {hull.Draft:F2} m, ×{hull.Heavy:F2} her weight, ×{hull.LadenWay:F2} her speed"));
+        }
+
+        float weighed;
+        /// <summary>A quest or a port has changed what she carries.</summary>
+        void Weigh()
+        {
+            float weight = CareerHold.Weight(career.ActiveShip);
+            if (weight == weighed) return;
+            weighed = weight;
+            Lade(career.ActiveShip, hull);
         }
 
         /// <summary>Nothing would pop in: the plants and the horizon are those of where she was put.</summary>
@@ -169,6 +192,7 @@ namespace SailingGame.UI
             v.career = career;
             v.ship = ship;
             v.hull = ship.GetComponent<ShipHull>();
+            v.weighed = CareerHold.Weight(career.ActiveShip);   // StartVoyage has laden her
             v.body = ship.GetComponent<Rigidbody>();
             v.sails = ship.GetComponent<ShipSails>();
             v.middleX = WorldTerrain.X(career.Place, st);
@@ -303,6 +327,7 @@ namespace SailingGame.UI
             career.heading = Mathf.Repeat(Mathf.Atan2(bow.x, bow.z) * Mathf.Rad2Deg, 360f);
             weatherAt = career.time += seconds / DayLasts;
             Career.Quests.CareerQuests.Tick(career);
+            Weigh();
             KeepWeather(seconds);
             if (OceanFFT.Instance != null) SeaReach.Tick(middleX, middleZ, OceanFFT.Instance.windDirection, seconds);
             career.sails = sails != null ? sails.Tier : 0;

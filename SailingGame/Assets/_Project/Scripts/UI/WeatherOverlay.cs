@@ -256,6 +256,45 @@ namespace SailingGame.UI
             return true;
         }
 
+        /// <summary>The career's purse and the hold of her ship, by hand (#414): only the player's own, a quest's lots stay.</summary>
+        float DrawPurseAndHold(Career.CareerState career, float x, float y, float width)
+        {
+            const float Wide = 74f, Gap = 6f;
+            var ship = career.ActiveShip;
+            bool changed = false;
+            bool Press(int fromRight, string label) =>
+                PadNav.Button(new Rect(x + width - (fromRight + 1) * (Wide + Gap) + Gap, y, Wide, Lh + 2f), label, slotButton);
+
+            Label(new Rect(x, y, width, Lh), $"Гроші: {career.money:N0} песо", bold, Color.white);
+            if (Press(2, "−1000")) { career.money = Mathf.Max(0, career.money - 1000); changed = true; }
+            if (Press(1, "+1000")) { career.money += 1000; changed = true; }
+            if (Press(0, "+10 000")) { career.money += 10000; changed = true; }
+            y += Lh + 10f;
+
+            int room = Career.CareerHold.Capacity(ship.shipClass), used = Career.CareerHold.Used(ship);
+            Label(new Rect(x, y, width, Lh), $"Трюм: {used} / {room} т  ·  треба води {Career.CareerHold.SafeDepth(ship):0.0} м  ·  хід {Career.CareerHold.Way(ship) * 100f:0} %", bold, Color.white);
+            y += Lh + 4f;
+            void Empty() { foreach (string good in Career.CareerGoods.Names.Keys) Career.CareerHold.Unload(ship, good, int.MaxValue); }
+            void Fill(int upTo) => Career.CareerHold.Load(ship, "timber", Mathf.Max(0, upTo - Career.CareerHold.Used(ship)));
+            Label(new Rect(x, y, width, Lh), "Своє (деревиною)", text, Dim);
+            if (Press(2, "Порожній")) { Empty(); changed = true; }
+            if (Press(1, "Половина")) { Empty(); Fill(room / 2); changed = true; }
+            if (Press(0, "Повний")) { Fill(room); changed = true; }
+            y += Lh + 6f;
+            foreach (var good in Career.CareerGoods.Names)
+            {
+                Label(new Rect(x, y, width, Lh), $"{good.Value}: {Career.CareerHold.Count(ship, good.Key)} т", text, Dim);
+                if (Press(1, "−10")) { Career.CareerHold.Unload(ship, good.Key, 10); changed = true; }
+                if (Press(0, "+10")) { Career.CareerHold.Load(ship, good.Key, Mathf.Clamp(Career.CareerHold.Free(ship), 0, 10)); changed = true; }
+                y += Lh + 4f;
+            }
+            y += 8f;
+            if (!changed) return y;
+            Debug.Log($"[Career] F11: {career.money} pesos, {Career.CareerHold.Used(ship)} of {room} t aboard");
+            CareerScreen.QuestsDone();   // saved, and an open port shows it
+            return y;
+        }
+
         /// <summary>The career's ship changed by hand (#362): on the map at once, up close — back on the map.</summary>
         float DrawCareer(float x, float y, float width)
         {
@@ -265,6 +304,7 @@ namespace SailingGame.UI
                 Label(new Rect(x, y, width, Lh), "Лише в кар’єрі.", text, Dim);
                 return y + Lh;
             }
+            y = DrawPurseAndHold(career, x, y, width);
             Label(new Rect(x, y, width, Lh), CareerScreen.OnMap ? "Корабель (курс скидається, вибір зберігається)" : "Корабель (вибір повертає на мапу й зберігається)", bold, Color.white);
             y += Lh + 4f;
             string chosen = null;

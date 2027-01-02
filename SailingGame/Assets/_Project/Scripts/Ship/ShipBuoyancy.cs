@@ -95,6 +95,7 @@ namespace SailingGame.Ship
         {
             rb = GetComponent<Rigidbody>();
             hull = GetComponent<ShipHull>();
+            hull.Loaded += Setup;
             Setup();
         }
 
@@ -242,7 +243,7 @@ namespace SailingGame.Ship
             }
             // Less rolling from waves: across each station, the sides feel partly the station's average water height
             int across = Mathf.Max(1, pointsAcross);
-            float rollResponse = SeaTune.RollFromWaves;
+            float rollResponse = SeaTune.RollFromWaves * hull.LadenHeel;
             if (across > 1 && rollResponse < 1f)
                 for (int s0 = 0; s0 + across <= n; s0 += across)
                 {

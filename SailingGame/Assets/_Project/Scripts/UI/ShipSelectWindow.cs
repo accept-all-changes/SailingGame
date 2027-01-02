@@ -31,7 +31,7 @@ namespace SailingGame.UI
             public Nation nation;
             public string stats;
             public int guns, crew;
-            public float knots, turn, draft, safeDepth, mastTop, classSpeed;
+            public float knots, turn, draft, safeDepth, portHeight, mastTop, classSpeed;
             public SailPolar polar;
 
             [System.NonSerialized] ShipModel model;
@@ -671,6 +671,7 @@ namespace SailingGame.UI
             if (battle == null || islands == null || weather == null || weather.database == null || k < 0 || !islands.ShowPlace()) return false;
             var ship = ships[k].player;
             var hull = ship.GetComponent<ShipHull>();
+            CareerVoyage.Lade(career.ActiveShip, hull);   // before she wakes and is placed
             float x = (float)(career.x - SailingGame.MapGen.WorldTerrain.X(career.Place, islands.settings)),
                   z = (float)(career.z - SailingGame.MapGen.WorldTerrain.Z(career.Place, islands.settings));
             bool resumed = career.atIsland;

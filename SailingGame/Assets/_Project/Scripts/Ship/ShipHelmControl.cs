@@ -25,12 +25,12 @@ namespace SailingGame.Ship
         public int lineShipGuns = 60;
         float classSpeed = -1f;
 
-        /// <summary>Top speed x for the ship's class: frigate or ship of the line, by her guns (MECHANICS.md M2.3).</summary>
+        /// <summary>Top speed x for the ship's class: frigate or ship of the line, by her guns (MECHANICS.md M2.3); less with a cargo (M22.21).</summary>
         public float ClassSpeed
         {
             get
             {
-                float tune = SailingGame.Core.CombatTune.Get(SailingGame.Core.Knob.Speed);
+                float tune = SailingGame.Core.CombatTune.Get(SailingGame.Core.Knob.Speed) * (hull != null ? hull.LadenWay : 1f);
                 if (classSpeed >= 0f) return classSpeed * tune;
                 int guns = cannons != null ? cannons.GunCount(Broadside.Port) + cannons.GunCount(Broadside.Starboard) : 0;
                 if (guns <= 0) return tune;   // the guns are not set up yet
@@ -330,7 +330,7 @@ namespace SailingGame.Ship
             float cls = Mathf.Lerp(windHeelAtBeam.x, windHeelAtBeam.y, Mathf.InverseLerp(42f, 57f, hull.Length));
             float w = wind.Speed / 10f;
             float heel = cls * SailSet * (damage != null ? damage.SailPower : 1f) * Mathf.Sin(Mathf.Abs(signed) * Mathf.Deg2Rad) * w * w;
-            heel = Mathf.Min(heel, windHeelMax);
+            heel = Mathf.Min(heel, windHeelMax) * hull.LadenHeel;
             WindHeel = signed > 0f ? -heel : heel;   // wind from starboard: she heels to port
             // + about the bow lifts the starboard side
             rb.AddTorque(bow * (mastsForHeel.RollStiffness * Mathf.Sign(signed) * heel * Mathf.Deg2Rad), ForceMode.Force);
@@ -431,7 +431,7 @@ namespace SailingGame.Ship
 
         float WayRate(float speed, float target, float drag, float accelFactor, float take, bool carry)
         {
-            float net = (target * Mathf.Abs(target) - speed * Mathf.Abs(speed)) / (HullLength * SailingGame.Core.RealSea.WayLengths) *
+            float net = (target * Mathf.Abs(target) - speed * Mathf.Abs(speed)) / (HullLength * Heavy * SailingGame.Core.RealSea.WayLengths) *
                         SailingGame.Core.CombatTune.Get(SailingGame.Core.Knob.Acceleration);
             if (net > 0f) return net * accelFactor;   // slowing down is the water's work: not less with a wrecked rig
             return carry ? net : target * drag + Mathf.Max((target - speed) * 0.5f, -maxAcceleration) - take * speed;
@@ -660,7 +660,7 @@ namespace SailingGame.Ship
         float SteerFloor => minSteerSpeed * SailingGame.Core.CombatTune.Get(SailingGame.Core.Knob.Pace);
         /// <summary>The swing closes on the asked rate at this, 1/s: her way over SwingLengths of her length (#386, M7.3).</summary>
         public float SwingGain(float speed) => Mathf.Max(Mathf.Abs(speed), SteerFloor) /
-            (HullLength * SailingGame.Core.RealSea.SwingLengths * SailingGame.Core.CombatTune.Get(SailingGame.Core.Knob.TurnInertia));
+            (HullLength * Heavy * SailingGame.Core.RealSea.SwingLengths * SailingGame.Core.CombatTune.Get(SailingGame.Core.Knob.TurnInertia));
         /// <summary>The point she turns about, m ahead of her centre of mass (#386, M7.3).</summary>
         public float PivotAhead => HullLength * SailingGame.Core.RealSea.PivotLengths * SailingGame.Core.CombatTune.Get(SailingGame.Core.Knob.Pivot);
 
@@ -675,6 +675,8 @@ namespace SailingGame.Ship
         /// <summary>The keel's resistance to sideways drift, 1/s: her way over PivotAhead, so that point goes where the bow
         /// points; less what the body's own drag (rb.linearDamping) takes already.</summary>
         float LateralDrag(float speed) => Mathf.Max(Mathf.Abs(speed), SteerFloor) / PivotAhead - rb.linearDamping;
+        /// <summary>A laden ship gains and loses her way, and her swing, so much slower (#414).</summary>
+        float Heavy => hull != null ? hull.Heavy : 1f;
         float HullLength => hull != null ? hull.Length : SailingGame.Core.RealSea.YawLength;
         /// <summary>Hauled off the ground: the yaw rate closes on the asked one at this rate, 1/s (a short hull quicker).</summary>
         float YawGain => SailingGame.Core.RealSea.YawGain * SailingGame.Core.RealSea.YawScale(HullLength);

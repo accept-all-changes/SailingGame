@@ -87,6 +87,7 @@ namespace SailingGame.Ship
             hull = GetComponent<ShipHull>();
             rb = GetComponent<Rigidbody>();
             wake = GetComponent<ShipWake>();
+            hull.Loaded += BuildProbes;
             BuildProbes();
             // Droplets live in the ship's space: they move with it, and their streaks show only the speed
             // relative to the hull (in world space a 15 m/s ship turns every droplet into a long streak)
